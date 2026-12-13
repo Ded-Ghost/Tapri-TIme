@@ -158,11 +158,11 @@ function DraftEditor({ v }: { v: View }) {
       {/* Two inputs: one opens the camera straight away, the other the gallery. */}
       <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ""; }} />
       <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ""; }} />
-      <div className="flex gap-2">
-        <Button size="lg" className="flex-1" onClick={() => cameraRef.current?.click()} busy={!!scanMsg}>
+      <div className="grid grid-cols-[1fr_auto] gap-2">
+        <Button size="lg" className="whitespace-nowrap" onClick={() => cameraRef.current?.click()} busy={!!scanMsg}>
           <Camera className="h-5 w-5" /> {r.items.length ? "Scan again" : "Scan Receipt"}
         </Button>
-        <Button size="lg" variant="outline" className="w-auto shrink-0 px-4" onClick={() => fileRef.current?.click()} disabled={!!scanMsg} aria-label="Upload a photo of the bill">
+        <Button size="lg" variant="outline" className="whitespace-nowrap px-4" onClick={() => fileRef.current?.click()} disabled={!!scanMsg} aria-label="Upload a photo of the bill">
           <ImageUp className="h-5 w-5" /> Upload
         </Button>
       </div>
