@@ -1,20 +1,22 @@
 "use client";
-import { Camera, Share2 } from "lucide-react";
+import { Camera, Share2, UserPlus } from "lucide-react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { AvatarStack, ChaiGlass, TapriBanner } from "@/components/art";
-import { Button, Card, Chip, ErrorNote, Input, Sheet, Spinner } from "@/components/ui";
+import { Avatar } from "@/components/art";
+import { Button, Card, Chip, ErrorNote, Input, Label, Sheet, Spinner } from "@/components/ui";
 import { formatINR } from "@/lib/engine/money";
-import { api, useLive } from "@/lib/client/api";
+import { api, DEVICE_MODE, useLive } from "@/lib/client/api";
+import { to } from "@/lib/client/routes";
 import { CopyButton } from "@/components/copy-button";
 import type { Receipt } from "@/lib/types";
 
 type GroupData = {
   group: {
     id: string; name: string; emoji: string; inviteCode: string; iOwe: number; owedToMe: number;
-    members: { userId: string; name: string }[];
+    members: { userId: string; name: string; offline: boolean; upiId: string | null }[];
     sessions: { id: string; title: string; status: string; createdAt: string; merchant: string; total: number; participants: number; done: number; unassigned: string[]; receipt: Receipt }[];
   };
   insights: { outings: number; spent: number; favourite: { name: string; count: number } | null; average: number };
@@ -23,8 +25,7 @@ type GroupData = {
 
 const STATUS: Record<string, string> = { draft: "Scanning bill", open: "Active Session", settling: "Settling up", settled: "Settled" };
 
-export default function GroupPage() {
-  const { groupId } = useParams<{ groupId: string }>();
+export default function GroupView({ groupId }: { groupId: string }) {
   const router = useRouter();
   const { data, error } = useLive<GroupData>(`/api/groups/${groupId}`, `group:${groupId}`, "group:update", "refetch");
   const [invite, setInvite] = useState(false);
@@ -33,9 +34,9 @@ export default function GroupPage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
-  const link = typeof window !== "undefined" && data ? `${window.location.origin}/join/${data.group.inviteCode}` : "";
+  const link = typeof window !== "undefined" && data ? `${window.location.origin}${to.join(data.group.inviteCode)}` : "";
   useEffect(() => {
-    if (invite && link) QRCode.toDataURL(link, { margin: 1, width: 240, color: { dark: "#3a2a1d", light: "#fffaf2" } }).then(setQr);
+    if (invite && link && !DEVICE_MODE) QRCode.toDataURL(link, { margin: 1, width: 240, color: { dark: "#3a2a1d", light: "#fffaf2" } }).then(setQr);
   }, [invite, link]);
 
   if (error) return <main className="mx-auto max-w-md p-6"><ErrorNote>{error.message}</ErrorNote><Link className="mt-4 block text-brew underline" href="/">Home</Link></main>;
@@ -53,7 +54,7 @@ export default function GroupPage() {
     setErr("");
     try {
       const r = await api<{ sessionId: string }>(`/api/groups/${group.id}/sessions`, { body: { title: title || `Chai at ${new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` } });
-      router.push(`/s/${r.sessionId}`);
+      router.push(to.bill(r.sessionId));
     } catch (e) {
       setErr((e as Error).message);
       setBusy(false);
@@ -72,6 +73,13 @@ export default function GroupPage() {
           </button>
         </div>
 
+        {group.members.length === 1 && (
+          <button onClick={() => setInvite(true)} className="flex w-full items-center gap-3 rounded-2xl border border-dashed border-chai/50 bg-chai-wash/60 p-3 text-left text-sm">
+            <UserPlus className="h-5 w-5 shrink-0 text-chai" />
+            <span><b>Add the friends you eat with.</b> {DEVICE_MODE ? "They don't need the app: you pick for them on this phone." : "Share the invite, or add friends who don't have the app."}</span>
+          </button>
+        )}
+
         {(group.iOwe > 0 || group.owedToMe > 0) && (
           <div className="flex gap-2">
             {group.iOwe > 0 && <Chip tone="haldi">You owe {formatINR(group.iOwe)}</Chip>}
@@ -80,7 +88,7 @@ export default function GroupPage() {
         )}
 
         {active && (
-          <Link href={`/s/${active.id}`} className="block animate-rise">
+          <Link href={to.bill(active.id)} className="block animate-rise">
             <Card className="flex items-center gap-3 bg-chai-wash/60">
               <div className="min-w-0 flex-1">
                 <Chip tone="chai">{STATUS[active.status]}</Chip>
@@ -109,7 +117,7 @@ export default function GroupPage() {
         )}
 
         {otherOpen.map((s) => (
-          <Link key={s.id} href={`/s/${s.id}`} className="block">
+          <Link key={s.id} href={to.bill(s.id)} className="block">
             <Card className="flex items-center justify-between gap-2 py-3">
               <div className="min-w-0">
                 <p className="truncate font-semibold">{s.title}</p>
@@ -144,7 +152,7 @@ export default function GroupPage() {
             <h3 className="mb-2 font-hand text-xl text-brew">Purane hisaab</h3>
             <div className="space-y-2">
               {history.map((s) => (
-                <Link key={s.id} href={`/s/${s.id}`}><Card className="mb-2 flex items-center justify-between py-3"><span className="truncate">{s.title}</span><span className="font-semibold">{formatINR(s.total)}</span></Card></Link>
+                <Link key={s.id} href={to.bill(s.id)}><Card className="mb-2 flex items-center justify-between py-3"><span className="truncate">{s.title}</span><span className="font-semibold">{formatINR(s.total)}</span></Card></Link>
               ))}
             </div>
           </section>
@@ -161,21 +169,67 @@ export default function GroupPage() {
         </section>
       </div>
 
-      <Sheet open={invite} onClose={() => setInvite(false)} title={`Invite to ${group.name}`}>
-        <div className="space-y-3 text-center">
-          {qr && <img src={qr} alt="Invite QR code" className="mx-auto h-48 w-48 rounded-xl border border-line" />}
-          <p className="break-all rounded-xl bg-paper p-2 font-mono text-xs">{link}</p>
-          <div className="flex gap-2">
-            <CopyButton text={link} className="flex-1" />
-            {typeof navigator !== "undefined" && "share" in navigator && (
-              <Button className="flex-1" onClick={() => navigator.share({ title: group.name, text: `Join ${group.name} on Chai Maths`, url: link }).catch(() => {})}><Share2 className="h-4 w-4" /> Share</Button>
-            )}
+      <Sheet open={invite} onClose={() => setInvite(false)} title={DEVICE_MODE ? `Friends in ${group.name}` : `Invite to ${group.name}`}>
+        <div className="space-y-4">
+          {DEVICE_MODE ? (
+            <p className="text-sm text-muted">Everyone's bills are kept on this phone. New bills include the whole gang; tap a face on the bill to pick for that friend.</p>
+          ) : (
+            <div className="space-y-3 text-center">
+              {qr && <img src={qr} alt="Invite QR code" className="mx-auto h-48 w-48 rounded-xl border border-line" />}
+              <p className="break-all rounded-xl bg-paper p-2 font-mono text-xs">{link}</p>
+              <div className="flex gap-2">
+                <CopyButton text={link} className="flex-1" />
+                {typeof navigator !== "undefined" && "share" in navigator && (
+                  <Button className="flex-1" onClick={() => navigator.share({ title: group.name, text: `Join ${group.name} on Chai Maths`, url: link }).catch(() => {})}><Share2 className="h-4 w-4" /> Share</Button>
+                )}
+              </div>
+            </div>
+          )}
+          <div className="space-y-1.5">
+            {group.members.map((m) => (
+              <div key={m.userId} className="flex items-center gap-2 text-sm">
+                <Avatar seed={m.userId} name={m.name} size={28} />
+                <span className="flex-1 truncate">{m.name}</span>
+                <span className="truncate text-xs text-muted">{m.upiId ?? (m.offline ? "no UPI ID" : "")}</span>
+              </div>
+            ))}
           </div>
-          <div className="space-y-1 text-left">
-            {group.members.map((m) => <p key={m.userId} className="text-sm">• {m.name}</p>)}
-          </div>
+          <AddFriend groupId={group.id} />
         </div>
       </Sheet>
     </main>
+  );
+}
+
+/** A friend without the app: the bill's host picks and settles for them. */
+function AddFriend({ groupId }: { groupId: string }) {
+  const [name, setName] = useState("");
+  const [upi, setUpi] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  return (
+    <form
+      className="space-y-2 rounded-2xl border border-dashed border-line p-3"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setErr("");
+        try {
+          await api(`/api/groups/${groupId}/friends`, { body: { name, upiId: upi.trim() || null } });
+          setName("");
+          setUpi("");
+        } catch (e) {
+          setErr((e as Error).message);
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <Label>{DEVICE_MODE ? "Add a friend" : "Add a friend without the app"}</Label>
+      <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name, e.g. Rahul" required maxLength={40} />
+      <Input value={upi} onChange={(e) => setUpi(e.target.value)} placeholder="Their UPI ID (optional, so you can pay them)" autoCapitalize="none" />
+      <ErrorNote>{err}</ErrorNote>
+      <Button variant="outline" className="w-full" busy={busy} type="submit"><UserPlus className="h-4 w-4" /> Add to the gang</Button>
+    </form>
   );
 }

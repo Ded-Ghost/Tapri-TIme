@@ -61,8 +61,10 @@ export interface User {
   name: string;
   upiId: string | null;
   createdAt: string;
-  /** Seeded demo persona (see server/demo.ts). */
+  /** Seeded demo persona (see src/lib/core/demo.ts). */
   demo?: boolean;
+  /** A friend added by someone else, without the app. Others pick and pay for them. */
+  offline?: boolean;
 }
 
 export interface Group {

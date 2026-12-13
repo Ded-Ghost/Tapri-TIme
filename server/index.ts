@@ -2,8 +2,7 @@ import { createServer } from "node:http";
 import os from "node:os";
 import next from "next";
 import { Server } from "socket.io";
-import { canViewSession, handleApi, setBroadcast, userFromCookie } from "./api";
-import { db } from "./store";
+import { core, handleApi, setBroadcast, userIdFromCookie } from "./api";
 
 const dev = process.env.NODE_ENV !== "production";
 const port = Number(process.env.PORT ?? 3000);
@@ -26,17 +25,9 @@ const io = new Server(server, { destroyUpgrade: false });
 setBroadcast((room, event, payload) => io.to(room).emit(event, payload));
 
 io.on("connection", (socket) => {
-  const user = userFromCookie(socket.handshake.headers.cookie);
+  const userId = userIdFromCookie(socket.handshake.headers.cookie);
   socket.on("join", (room: unknown, ack?: (ok: boolean) => void) => {
-    if (!user || typeof room !== "string") return ack?.(false);
-    const [kind, id] = room.split(":");
-    let ok = false;
-    if (kind === "session") {
-      const s = db.sessions.find((s) => s.id === id);
-      ok = Boolean(s && canViewSession(s, user));
-    } else if (kind === "group") {
-      ok = db.memberships.some((m) => m.groupId === id && m.userId === user.id);
-    }
+    const ok = typeof room === "string" && core.canJoinRoom(room, userId);
     if (ok) void socket.join(room);
     ack?.(ok);
   });

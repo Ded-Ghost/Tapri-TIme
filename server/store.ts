@@ -1,32 +1,21 @@
-import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import type { Activity, Claim, Group, Membership, Participant, Session, Transfer, User } from "../src/lib/types";
+import { type DB, emptyDB, newSecret } from "../src/lib/core/db";
+
+export { newCode, newId, now } from "../src/lib/core/db";
+export type { DB };
 
 /**
- * File-backed store. Collections are kept in memory; every mutation schedules
- * an atomic write (tmp file + rename). Only server/api.ts and server/demo.ts
- * touch this, so swapping it for Prisma/Postgres stays a server-only change.
+ * File-backed store for the server. Collections are kept in memory; every
+ * mutation schedules an atomic write (tmp file + rename). The app's rules live
+ * in src/lib/core and only see the DB object, so swapping this for
+ * Prisma/Postgres stays a change to this file.
  */
-export interface DB {
-  secret: string;
-  users: User[];
-  groups: Group[];
-  memberships: Membership[];
-  sessions: Session[];
-  participants: Participant[];
-  claims: Claim[];
-  transfers: Transfer[];
-  activity: Activity[];
-}
 
 const DATA_DIR = process.env.DATA_DIR ?? path.join(process.cwd(), "data");
 const FILE = path.join(DATA_DIR, "chai-maths.json");
 
-const empty = (): DB => ({
-  secret: randomBytes(32).toString("hex"),
-  users: [], groups: [], memberships: [], sessions: [], participants: [], claims: [], transfers: [], activity: [],
-});
+const empty = () => emptyDB(newSecret());
 
 function load(): DB {
   let text: string;
@@ -81,11 +70,3 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
   });
 }
 persist();
-
-export const newId = () => randomBytes(9).toString("base64url");
-export const newCode = (len = 6) => {
-  const abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const bytes = randomBytes(len);
-  return Array.from(bytes, (b) => abc[b % abc.length]).join("");
-};
-export const now = () => new Date().toISOString();

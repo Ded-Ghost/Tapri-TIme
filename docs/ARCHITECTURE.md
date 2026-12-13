@@ -89,7 +89,7 @@ model Activity    { id String @id @default(uuid()) groupId String sessionId Stri
 
 1. **Onboard**: first visit asks for a name and an optional UPI ID. The server creates a `User` and sets the signed cookie.
 2. **Group**: create a group (emoji + name), then share `/join/<inviteCode>` as a link, QR code or the native share sheet. Joining adds a `Membership` and an activity entry.
-3. **New bill**: a member starts a session and becomes its host and first participant. Any member who opens the session is added as a participant. Guests use `/s/join/<joinCode>`.
+3. **New bill**: a member starts a session and becomes its host and first participant. Any member who opens the session is added as a participant. Guests use the bill link `/?guest=<joinCode>`. In the Android app (everything on one phone), new bills include the whole gang, and the host picks for friends without the app.
 4. **Scan**: the host picks or takes a photo. The client downscales and preprocesses it on a canvas (grayscale, contrast stretch, Otsu binarisation for Tesseract).
    - With a key, the image goes to `POST /api/sessions/:id/scan`, where Gemini returns schema-constrained JSON.
    - Without a key, or if Gemini fails, Tesseract.js runs on the device and `parseReceiptText` turns the text into items and charges.

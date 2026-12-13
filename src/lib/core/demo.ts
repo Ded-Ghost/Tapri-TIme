@@ -1,6 +1,6 @@
-import { analyzeBill, computeBalances, simplifyDebts } from "../src/lib/engine";
-import type { Charge, Claim, Group, Participant, Receipt, Session, TransferStatus, User } from "../src/lib/types";
-import { db, newCode, newId, persist } from "./store";
+import { analyzeBill, computeBalances, simplifyDebts } from "../engine";
+import type { Charge, Claim, Group, Participant, Receipt, Session, TransferStatus, User } from "../types";
+import { type DB, newCode, newId } from "./db";
 
 /**
  * Demo data for showing the app: five friends, two groups, and bills in every
@@ -9,14 +9,12 @@ import { db, newCode, newId, persist } from "./store";
  * "@chaidemo", which no UPI app will accept, so nobody can pay a stranger.
  */
 
-export const demoEnabled = process.env.DEMO_MODE === "1" || (process.env.NODE_ENV !== "production" && process.env.DEMO_MODE !== "0");
-
 const FRIENDS = ["Sid", "Rahul", "Aman", "Priya", "Neha"] as const;
 type Friend = (typeof FRIENDS)[number];
 
 const ago = (days: number, hours = 0) => new Date(Date.now() - days * 86_400_000 - hours * 3_600_000).toISOString();
 
-function wipe() {
+function wipe(db: DB) {
   const users = new Set(db.users.filter((u) => u.demo).map((u) => u.id));
   const groups = new Set(db.groups.filter((g) => g.demo).map((g) => g.id));
   const sessions = new Set(db.sessions.filter((s) => groups.has(s.groupId)).map((s) => s.id));
@@ -31,6 +29,9 @@ function wipe() {
   // Demo people may have been added to real bills while someone was trying things out.
   db.participants = db.participants.filter((p) => !p.userId || !users.has(p.userId));
   db.users = db.users.filter((u) => !users.has(u.id));
+  // Friends someone added to a demo group while trying it out.
+  const stillMember = new Set(db.memberships.map((m) => m.userId));
+  db.users = db.users.filter((u) => !u.offline || stillMember.has(u.id));
 }
 
 type ItemSpec = [id: string, name: string, quantity: number, rupees: number];
@@ -54,7 +55,7 @@ interface BillSpec {
   transferStatus?: Partial<Record<Friend, TransferStatus>>;
 }
 
-function bill(users: Record<Friend, User>, spec: BillSpec) {
+function bill(db: DB, users: Record<Friend, User>, spec: BillSpec) {
   const createdAt = ago(spec.daysAgo, 2);
   const tag = Math.random().toString(36).slice(2, 6);
   const receipt: Receipt = {
@@ -110,8 +111,8 @@ function bill(users: Record<Friend, User>, spec: BillSpec) {
   return s;
 }
 
-export function seedDemo() {
-  wipe();
+export function seedDemo(db: DB) {
+  wipe(db);
   const users = {} as Record<Friend, User>;
   FRIENDS.forEach((name, i) => {
     const u: User = { id: newId(), name, upiId: `${name.toLowerCase()}@chaidemo`, createdAt: ago(30, i), demo: true };
@@ -130,7 +131,7 @@ export function seedDemo() {
   const gang = mkGroup("College Chai Gang", "☕", [...FRIENDS], 25);
   const hostel = mkGroup("Hostel Roommates", "🏠", ["Aman", "Sid", "Neha"], 20);
 
-  bill(users, {
+  bill(db, users, {
     group: gang, host: "Rahul", title: "Cutting chai after exams", merchant: "Sharma Ji Ki Canteen", daysAgo: 12, stage: "settled",
     who: ["Rahul", "Sid", "Aman", "Priya", "Neha"],
     items: [["chai", "Cutting Chai", 6, 60], ["vada", "Vada Pav", 3, 75], ["maggi", "Maggi", 2, 90], ["omelette", "Bread Omelette", 2, 80], ["soda", "Nimbu Soda", 1, 30]],
@@ -142,7 +143,7 @@ export function seedDemo() {
     paid: [["Rahul", 33500]],
   });
 
-  bill(users, {
+  bill(db, users, {
     group: gang, host: "Priya", title: "Sunday momos", merchant: "The Momo Corner", daysAgo: 6, stage: "settled",
     who: ["Priya", "Sid", "Rahul", "Aman"],
     items: [["veg", "Veg Steamed Momos", 2, 240], ["chicken", "Chicken Fried Momos", 1, 180], ["thukpa", "Thukpa", 2, 300], ["tea", "Lemon Iced Tea", 3, 225], ["brownie", "Brownie With Ice Cream", 1, 160]],
@@ -155,7 +156,7 @@ export function seedDemo() {
     paid: [["Priya", 60000], ["Aman", 49600]],
   });
 
-  bill(users, {
+  bill(db, users, {
     group: hostel, host: "Aman", title: "Late night parathas", merchant: "Punjabi Dhaba", daysAgo: 9, stage: "settled",
     who: ["Aman", "Sid", "Neha"],
     items: [["aloo", "Aloo Paratha", 4, 200], ["paneer", "Paneer Paratha", 2, 140], ["lassi", "Sweet Lassi", 3, 180]],
@@ -164,7 +165,7 @@ export function seedDemo() {
     paid: [["Aman", 54600]],
   });
 
-  bill(users, {
+  bill(db, users, {
     group: gang, host: "Neha", title: "Maggi night at the hostel canteen", merchant: "Hostel Canteen", daysAgo: 2, stage: "settling",
     who: ["Neha", "Sid", "Rahul", "Aman"],
     items: [["masala", "Masala Maggi", 4, 240], ["cheese", "Cheese Maggi", 2, 160], ["coffee", "Cold Coffee", 3, 270], ["pakoda", "Bread Pakoda", 2, 60]],
@@ -179,7 +180,7 @@ export function seedDemo() {
   });
 
   // The live one, exactly like the mock-up: ₹650, Samosa Pav left over, 4 of 5 ready.
-  bill(users, {
+  bill(db, users, {
     group: gang, host: "Sid", title: "Chai & Bun Maska at Raju Tapri", merchant: "Raju Tapri", daysAgo: 0, stage: "open",
     who: ["Sid", "Rahul", "Aman", "Priya", "Neha"],
     items: [["chai", "Masala Chai", 5, 100], ["bun", "Bun Maska", 2, 80], ["samosa", "Samosa Pav", 4, 120], ["sandwich", "Cheese Grill Sandwich", 1, 140], ["coffee", "Cold Coffee", 1, 90]],
@@ -194,10 +195,9 @@ export function seedDemo() {
     done: ["Rahul", "Aman", "Priya", "Neha"],
   });
 
-  persist();
   return FRIENDS.map((f) => ({ id: users[f].id, name: f }));
 }
 
-export function demoUsers() {
+export function demoUsers(db: DB) {
   return db.users.filter((u) => u.demo).map((u) => ({ id: u.id, name: u.name, upiId: u.upiId }));
 }

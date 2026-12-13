@@ -1,28 +1,23 @@
-# Builds the Chai Maths Android app (APK) and publishes it as a GitHub Release,
-# so it can be downloaded straight onto a phone from the repo's Releases page.
+# Builds the Chai Maths Android app (APK) and publishes it as a GitHub Release.
 #
-# The APK is a thin shell: it opens a Chai Maths server (your laptop on the same
-# Wi-Fi, or a hosted one). So it only needs rebuilding when the shell changes,
-# not for every change to the web app.
+# The APK carries the whole app: it runs on the phone with no server (bills are
+# stored on the phone). Optionally it can connect to a Chai Maths server so
+# friends pick live on their own phones.
+#
+# Signing: add the repository secrets ANDROID_KEYSTORE_BASE64 and
+# ANDROID_KEYSTORE_PASSWORD (see README). Until then a key kept in the Actions
+# cache is used; it is lost after 7 days without builds.
 
 name: Android APK
 
 on:
   push:
     branches: [main]
-    paths:
-      - "mobile/**"
-      - "android/**"
-      - "capacitor.config.json"
-      - "package.json"
-      - "package-lock.json"
-      - ".github/workflows/android.yml"
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "scripts/samples/**"
   workflow_dispatch:
-    inputs:
-      server_url:
-        description: "Server address to pre-fill in this build, e.g. http://192.168.1.5:3000 (empty = ask on first launch)"
-        required: false
-        default: ""
 
 permissions:
   contents: write # to create the release
@@ -40,6 +35,7 @@ jobs:
       # https://github.com/<owner>/<repo>/releases/latest/download/chai-maths.apk
       # (and the QR code in docs/) always fetches the newest build.
       APK_NAME: chai-maths.apk
+      HAS_RELEASE_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -51,6 +47,12 @@ jobs:
       - name: Install JS dependencies
         run: npm ci
 
+      - name: Test the money engine and parsers
+        run: npm test
+
+      - name: Build the app for the phone (static export into out/)
+        run: node scripts/build-app.mjs
+
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -60,41 +62,51 @@ jobs:
       - name: Accept Android SDK licences
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
-      - name: Pre-fill the server address (optional)
-        env:
-          SERVER_URL: ${{ inputs.server_url || vars.CHAI_SERVER_URL }}
-        run: |
-          node -e 'require("fs").writeFileSync("mobile/www/config.js",
-            "window.CHAI_DEFAULT_SERVER = " + JSON.stringify(process.env.SERVER_URL || "") + ";\n")'
-          cat mobile/www/config.js
-
-      - name: Copy web assets into the Android project
+      - name: Copy the app into the Android project
         run: npx cap sync android
 
-      # Keep the same signing key between builds, so a new APK installs as an
-      # update instead of asking you to uninstall the old one first.
-      - name: Restore signing key
+      # ---- signing key: the repository secret, or a cached fallback ----
+      - name: Use the release key from repository secrets
+        if: env.HAS_RELEASE_KEY == 'true'
+        env:
+          KEY_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/signing"
+          printf '%s' "$KEY_B64" | base64 -d > "$RUNNER_TEMP/signing/release.p12"
+          echo "CHAI_KEYSTORE=$RUNNER_TEMP/signing/release.p12" >> "$GITHUB_ENV"
+
+      - name: Restore the fallback key
+        if: env.HAS_RELEASE_KEY != 'true'
         uses: actions/cache@v6
         with:
-          path: ~/.android/debug.keystore
-          key: chai-maths-debug-keystore-v1
+          path: ~/.android/chai-maths-fallback.p12
+          key: chai-maths-fallback-keystore-v1
 
-      - name: Create signing key (first build only)
+      - name: Create the fallback key (first build only)
+        if: env.HAS_RELEASE_KEY != 'true'
         run: |
+          echo "::warning::No ANDROID_KEYSTORE_BASE64 secret: signing with a cached key. Add the secrets (see README) before sharing the app widely."
           mkdir -p ~/.android
-          if [ ! -f ~/.android/debug.keystore ]; then
-            keytool -genkeypair -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey \
-              -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Chai Maths Debug,O=Chai Maths,C=IN"
+          if [ ! -f ~/.android/chai-maths-fallback.p12 ]; then
+            keytool -genkeypair -keystore ~/.android/chai-maths-fallback.p12 -storetype PKCS12 -storepass chaimaths-fallback \
+              -keypass chaimaths-fallback -alias chaimaths -keyalg RSA -keysize 3072 -validity 10950 -dname "CN=Chai Maths,O=Tapri Time,C=IN"
           fi
+          echo "CHAI_KEYSTORE=$HOME/.android/chai-maths-fallback.p12" >> "$GITHUB_ENV"
 
-      - name: Build APK
+      - name: Build the APK
         working-directory: android
+        env:
+          CHAI_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || 'chaimaths-fallback' }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          ./gradlew assembleRelease -PchaiVersionCode=${{ github.run_number }} --no-daemon --stacktrace
 
-      - name: Name the APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk "$APK_NAME"
+      - name: Check the signature
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk "$APK_NAME"
+          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+          "$APKSIGNER" verify --print-certs "$APK_NAME" | tee signature.txt
+          grep -q "SHA-256 digest" signature.txt
 
       - uses: actions/upload-artifact@v7
         with:
@@ -105,7 +117,6 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-          SERVER_URL: ${{ inputs.server_url || vars.CHAI_SERVER_URL }}
         run: |
           LATEST="https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/${APK_NAME}"
           cat > notes.md <<EOF
@@ -116,17 +127,15 @@ jobs:
 
           2. **Install:** open the downloaded file. If Android says installs from this source aren't allowed, tap **Settings**, turn on **Allow from this source**, and go back.
           3. **Play Protect:** it may warn about an unknown app, because this build is not from the Play Store. Tap **More details → Install anyway**.
-          4. **Connect:** start the server on the laptop (\`npm run dev\`), put the phone on the same Wi-Fi, and type the address the laptop prints, e.g. \`192.168.1.5:3000\`.
-          ${SERVER_URL:+
-          Pre-filled server: \`$SERVER_URL\`}
+          4. **Open Chai Maths:** tap **Try it with a demo gang**, or start with your name. Everything runs on your phone: no account, no server.
 
-          Newer builds install over this one; your data lives on the server, not in the app.
+          Version 1.0.${{ github.run_number }}. Newer builds install over this one.
           Permanent link to the newest APK: ${LATEST}
 
           Built from ${GITHUB_SHA::7}.
           EOF
           gh release create "apk-${{ github.run_number }}" "$APK_NAME" \
             --target "$GITHUB_SHA" \
-            --title "Chai Maths for Android #${{ github.run_number }}" \
+            --title "Chai Maths for Android 1.0.${{ github.run_number }}" \
             --notes-file notes.md \
             --latest

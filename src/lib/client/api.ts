@@ -8,9 +8,23 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Built into the Android app (NEXT_PUBLIC_DEVICE_MODE=1): everything runs and is
+ * stored on this phone. Otherwise the app talks to a Chai Maths server.
+ */
+export const DEVICE_MODE = process.env.NEXT_PUBLIC_DEVICE_MODE === "1";
+
 export async function api<T = unknown>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const method = init.method ?? (init.body ? "POST" : "GET");
+  if (DEVICE_MODE) {
+    const { deviceRequest } = await import("./device");
+    const r = await deviceRequest(method, path, init.body);
+    const data = r.data as { error?: string; details?: unknown };
+    if (r.status >= 400) throw new ApiError(r.status, data.error ?? "Something went wrong", data.details);
+    return r.data as T;
+  }
   const res = await fetch(path, {
-    method: init.method ?? (init.body ? "POST" : "GET"),
+    method,
     headers: init.body ? { "content-type": "application/json" } : undefined,
     body: init.body ? JSON.stringify(init.body) : undefined,
     credentials: "same-origin",
@@ -69,6 +83,17 @@ export function useLive<T>(path: string | null, room: string | null, event: stri
   useEffect(() => {
     if (!room) return;
     const handler = (payload: T) => (mode === "replace" ? setData(payload) : void reload());
+    if (DEVICE_MODE) {
+      let off: (() => void) | null = null;
+      let cancelled = false;
+      void import("./device").then(({ subscribeRoom }) => {
+        if (!cancelled) off = subscribeRoom(room, (ev, payload) => ev === event && handler(payload as T));
+      });
+      return () => {
+        cancelled = true;
+        off?.();
+      };
+    }
     const sub = { event, handler };
     const s = getSocket();
     subs.add(sub);

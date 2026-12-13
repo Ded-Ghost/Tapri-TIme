@@ -11,7 +11,8 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "ocr:eval": "tsx scripts/ocr-eval.ts",
-    "samples": "python scripts/make-samples.py"
+    "samples": "python scripts/make-samples.py",
+    "build:app": "node scripts/build-app.mjs && npx cap sync android"
   },
   "engines": {
     "node": ">=20"
@@ -22,6 +23,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cross-env": "^10.1.0",
+    "jsqr": "^1.4.0",
     "lucide-react": "^1.91.0",
     "next": "^16.5.1",
     "qrcode": "^1.5.4",

@@ -1,7 +1,6 @@
 "use client";
 import { Camera, Check, ImageUp, Link2, Mic, Minus, Plus, Share2, Sparkles, Trash2, UserPlus, Users } from "lucide-react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
 import QRCode from "qrcode";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar, ClinkingGlasses, FoodIcon } from "@/components/art";
@@ -10,7 +9,8 @@ import { Button, Card, Chip, cn, ErrorNote, Input, Label, Sheet, Spinner, TopBar
 import type { BillAnalysis } from "@/lib/engine/bill";
 import { formatINR, paiseToDecimal, parseRupees } from "@/lib/engine/money";
 import { formatUnits } from "@/lib/engine/quantity";
-import { api, ApiError, useLive } from "@/lib/client/api";
+import { api, ApiError, DEVICE_MODE, useLive } from "@/lib/client/api";
+import { to } from "@/lib/client/routes";
 import { SAMPLE_BILLS, scanReceipt } from "@/lib/client/scan";
 import type { InterpretResult } from "@/lib/interpret/types";
 import type { Charge, Claim, Participant, Receipt, ReceiptItem, Session, Transfer, User } from "@/lib/types";
@@ -20,8 +20,7 @@ type View = { session: Session; group: { id: string; name: string; emoji: string
 
 const rid = () => Math.random().toString(36).slice(2, 10);
 
-export default function SessionPage() {
-  const { sessionId } = useParams<{ sessionId: string }>();
+export default function BillView({ sessionId }: { sessionId: string }) {
   const [me, setMe] = useState<User | null>(null);
   const { data: v, error } = useLive<View>(`/api/sessions/${sessionId}`, `session:${sessionId}`, "session:update", "replace");
   useEffect(() => {
@@ -33,7 +32,7 @@ export default function SessionPage() {
 
   const isHost = v.session.hostUserId === me.id;
   const mine = v.participants.find((p) => p.userId === me.id) ?? null;
-  const back = `/g/${v.group.id}`;
+  const back = to.group(v.group.id);
   const s = v.session.status;
 
   return (
@@ -41,7 +40,7 @@ export default function SessionPage() {
       <TopBar
         back={back}
         title={s === "draft" ? "Scan the bill" : s === "open" ? "Who Had What? • Live" : "Settlement & Chai Maths"}
-        right={<ShareBill code={v.session.joinCode} title={v.session.title} />}
+        right={DEVICE_MODE ? undefined : <ShareBill code={v.session.joinCode} title={v.session.title} />}
       />
       <main className="mx-auto max-w-5xl px-4 pb-32 pt-4">
         {s === "draft" && (isHost ? <DraftEditor v={v} /> : <Waiting v={v} />)}
@@ -55,7 +54,7 @@ export default function SessionPage() {
 function ShareBill({ code, title }: { code: string; title: string }) {
   const [open, setOpen] = useState(false);
   const [qr, setQr] = useState("");
-  const link = typeof window !== "undefined" ? `${window.location.origin}/b/${code}` : "";
+  const link = typeof window !== "undefined" ? `${window.location.origin}${to.guest(code)}` : "";
   useEffect(() => {
     if (open) QRCode.toDataURL(link, { margin: 1, width: 240, color: { dark: "#3a2a1d", light: "#fffaf2" } }).then(setQr);
   }, [open, link]);
@@ -168,7 +167,13 @@ function DraftEditor({ v }: { v: View }) {
         </Button>
       </div>
       {scanMsg && <p className="animate-rise text-center font-hand text-lg text-brew">{scanMsg}</p>}
-      {!v.geminiEnabled && <p className="text-center text-xs text-muted">Scanning on this device with Tesseract. Add a GEMINI_API_KEY on the server for sharper reading.</p>}
+      {!v.geminiEnabled && (
+        <p className="text-center text-xs text-muted">
+          {DEVICE_MODE
+            ? "Read right here on your phone. The first scan downloads the text reader, so it needs internet once. Flat, bright photos read best."
+            : "Scanning on this device with Tesseract. Add a GEMINI_API_KEY on the server for sharper reading."}
+        </p>
+      )}
       {!r.items.length && !scanMsg && (
         <div className="rounded-2xl border border-dashed border-line p-3">
           <p className="mb-2 text-center text-xs font-semibold uppercase tracking-wide text-muted">No bill handy? Try a sample</p>
@@ -244,7 +249,7 @@ function DraftEditor({ v }: { v: View }) {
         {saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved. Others see it once you share." : saveState === "error" ? "Couldn't save. Check the connection; your edits are still here." : "\u00a0"}
       </p>
       <Button size="lg" busy={busy} disabled={!r.items.length || r.items.some((i) => !i.name.trim())} onClick={share}>
-        <Share2 className="h-5 w-5" /> Share with {v.group.name}
+        <Share2 className="h-5 w-5" /> {DEVICE_MODE ? "Done: now pick who had what" : `Share with ${v.group.name}`}
       </Button>
     </div>
   );
@@ -333,7 +338,28 @@ function Claiming({ v, me, isHost }: { v: View; me: P | null; isHost: boolean })
           {isHost && <AddPerson sessionId={v.session.id} onError={setErr} />}
         </div>
         {isHost && acting && acting.id !== me?.id && (
-          <p className="rounded-xl bg-chai-wash px-3 py-2 text-center text-sm">Picking on behalf of <b>{acting.name}</b>. <button className="underline" onClick={() => setActingId(me?.id ?? null)}>Back to me</button></p>
+          <p className="rounded-xl bg-chai-wash px-3 py-2 text-center text-sm">
+            Picking for <b>{acting.name}</b>. <button className="underline" onClick={() => setActingId(me?.id ?? null)}>Back to me</button>
+            {!v.claims.some((c) => c.participantId === acting.id) && acting.userId !== v.session.hostUserId && (
+              <>
+                {" · "}
+                <button
+                  className="underline"
+                  onClick={() =>
+                    api(`/api/sessions/${v.session.id}/participants/${acting.id}/remove`, { method: "POST" }).then(
+                      () => setActingId(me?.id ?? null),
+                      (e) => setErr((e as Error).message),
+                    )
+                  }
+                >
+                  Wasn't here? Remove
+                </button>
+              </>
+            )}
+          </p>
+        )}
+        {isHost && acting?.id === me?.id && v.participants.length > 1 && (
+          <p className="text-center text-xs text-muted">Tip: tap a friend's face to pick what they had.</p>
         )}
 
         {acting && <Assistant v={v} participantId={acting.id} onApplied={setErr} />}
@@ -637,7 +663,7 @@ function Settlement({ v, me, mine, isHost }: { v: View; me: User; mine: P | null
   const payers = v.session.payers.filter((p) => p.amount > 0).map((p) => byId.get(p.participantId)?.name).join(" & ");
   const settled = v.session.status === "settled";
   const [err, setErr] = useState("");
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<{ id: string; mode: "pay" | "collect" } | null>(null);
   const act = (id: string, action: string) => api(`/api/transfers/${id}/${action}`, { method: "POST" }).catch((e) => setErr((e as Error).message));
   const myDebt = v.transfers.find((t) => t.fromParticipantId === mine?.id && t.status === "pending");
 
@@ -674,28 +700,32 @@ function Settlement({ v, me, mine, isHost }: { v: View; me: User; mine: P | null
         {v.transfers.map((t) => {
           const from = byId.get(t.fromParticipantId)!;
           const to = byId.get(t.toParticipantId)!;
-          const iAmFrom = from.userId === me.id || (isHost && from.kind === "offline");
-          const iAmTo = to.userId === me.id || (isHost && to.kind === "offline");
+          const meFrom = from.userId === me.id;
+          // The host acts for friends without the app.
+          const canSend = meFrom || (isHost && from.kind === "offline");
+          const canReceive = to.userId === me.id || (isHost && to.kind === "offline");
           return (
             <Card key={t.id} className="animate-rise flex items-center gap-3 py-3">
               <Avatar seed={from.id} name={from.name} size={32} />
               <p className="min-w-0 flex-1 text-sm">
-                <b>{from.userId === me.id ? "You" : from.name}</b> owe{from.userId === me.id ? "" : "s"} <b>{to.userId === me.id ? "you" : to.name}</b> — {formatINR(t.amount)}
+                <b>{meFrom ? "You" : from.name}</b> owe{meFrom ? "" : "s"} <b>{to.userId === me.id ? "you" : to.name}</b> — {formatINR(t.amount)}
                 <br />
                 <span className={cn("text-xs", t.status === "confirmed" ? "text-leaf" : t.status === "sent" ? "text-chai" : "text-muted")}>
                   {t.status === "confirmed" ? "✓ Received" : t.status === "sent" ? `Marked sent — waiting for ${to.name} to confirm` : "Not paid yet"}
                 </span>
               </p>
-              {iAmFrom && t.status === "pending" && <Button size="sm" variant="outline" onClick={() => setOpen(t.id)}>Pay</Button>}
-              {iAmFrom && t.status === "sent" && !iAmTo && <Button size="sm" variant="ghost" onClick={() => act(t.id, "undo")}>Undo</Button>}
-              {iAmTo && t.status !== "confirmed" && <Button size="sm" variant="leaf" onClick={() => act(t.id, "confirm")}>Got it</Button>}
+              {canSend && !canReceive && t.status === "pending" && <Button size="sm" variant="outline" onClick={() => setOpen({ id: t.id, mode: "pay" })}>Pay</Button>}
+              {canSend && !canReceive && t.status === "sent" && <Button size="sm" variant="ghost" onClick={() => act(t.id, "undo")}>Undo</Button>}
+              {canReceive && !meFrom && t.status === "pending" && <Button size="sm" variant="outline" onClick={() => setOpen({ id: t.id, mode: "collect" })}>Collect</Button>}
+              {canReceive && t.status !== "confirmed" && <Button size="sm" variant="leaf" onClick={() => act(t.id, "confirm")}>Got it</Button>}
+              {canReceive && t.status === "confirmed" && <Button size="sm" variant="ghost" onClick={() => act(t.id, "unconfirm")} title="Tapped Got it by mistake?">Undo</Button>}
             </Card>
           );
         })}
       </section>
 
       {myDebt && (
-        <Button size="lg" onClick={() => setOpen(myDebt.id)}>
+        <Button size="lg" onClick={() => setOpen({ id: myDebt.id, mode: "pay" })}>
           Pay {byId.get(myDebt.toParticipantId)?.name} {formatINR(myDebt.amount)} via UPI
         </Button>
       )}
@@ -726,38 +756,74 @@ function Settlement({ v, me, mine, isHost }: { v: View; me: User; mine: P | null
         <Button variant="ghost" className="w-full" onClick={() => api(`/api/sessions/${v.session.id}/reopen`, { method: "POST" }).catch((e) => setErr(e.message))}>Reopen bill for changes</Button>
       )}
 
-      <PaySheet transfer={v.transfers.find((t) => t.id === open) ?? null} v={v} onClose={() => setOpen(null)} onSent={(id) => act(id, "sent")} />
+      <PaySheet
+        transfer={v.transfers.find((t) => t.id === open?.id) ?? null}
+        mode={open?.mode ?? "pay"}
+        v={v}
+        onClose={() => setOpen(null)}
+        onSent={(id) => act(id, "sent")}
+        onReceived={(id) => act(id, "confirm")}
+      />
     </div>
   );
 }
 
-function PaySheet({ transfer, v, onClose, onSent }: { transfer: Transfer | null; v: View; onClose: () => void; onSent: (id: string) => void }) {
+/**
+ * pay: the payer opens their UPI app (or scans the QR on a laptop), then says they paid.
+ * collect: the receiver shows their UPI QR to the friend who owes them; amount pre-filled.
+ */
+function PaySheet({ transfer, mode, v, onClose, onSent, onReceived }: { transfer: Transfer | null; mode: "pay" | "collect"; v: View; onClose: () => void; onSent: (id: string) => void; onReceived: (id: string) => void }) {
   const [qr, setQr] = useState("");
+  const from = transfer ? v.participants.find((p) => p.id === transfer.fromParticipantId) : null;
   const to = transfer ? v.participants.find((p) => p.id === transfer.toParticipantId) : null;
   const upi = transfer && to?.upiId
     ? `upi://pay?${new URLSearchParams({ pa: to.upiId, pn: to.name, am: paiseToDecimal(transfer.amount), cu: "INR", tn: `Chai Maths: ${v.session.title}`.slice(0, 50) }).toString()}`
     : "";
   useEffect(() => {
-    if (upi) QRCode.toDataURL(upi, { margin: 1, width: 220 }).then(setQr);
+    if (upi) QRCode.toDataURL(upi, { margin: 1, width: 260 }).then(setQr);
   }, [upi]);
-  if (!transfer || !to) return null;
+  if (!transfer || !to || !from) return null;
+  const demoUpi = to.upiId?.endsWith("@chaidemo") && (
+    <p className="rounded-xl bg-chai-wash p-2 text-xs text-brew">Demo UPI ID: UPI apps will refuse it and no money moves. Tap the button below to carry on with the demo.</p>
+  );
+
+  if (mode === "collect")
+    return (
+      <Sheet open onClose={onClose} title={`Collect ${formatINR(transfer.amount)} from ${from.name}`}>
+        {to.upiId ? (
+          <div className="space-y-3 text-center">
+            <p className="text-sm">Ask {from.name} to scan this with GPay, PhonePe, Paytm or any UPI app. The amount is already filled in.</p>
+            {qr && <img src={qr} alt={`UPI QR to pay ${to.upiId}`} className="mx-auto h-56 w-56 rounded-xl border border-line" />}
+            <p className="font-mono text-xs">{to.upiId}</p>
+            {demoUpi}
+          </div>
+        ) : (
+          <p className="rounded-xl bg-haldi p-3 text-sm text-haldi-ink">
+            {to.kind === "offline" ? `${to.name} has no UPI ID saved, so there's no QR to show.` : "Add your UPI ID in your profile to show a payment QR here."} Cash works too.
+          </p>
+        )}
+        <div className="mt-4 border-t border-line pt-4">
+          <Button variant="leaf" size="lg" onClick={() => { onReceived(transfer.id); onClose(); }}>Got it: {from.name} paid {formatINR(transfer.amount)}</Button>
+          <p className="mt-2 text-center text-[11px] text-muted">Tap only once the money has arrived, or you got cash.</p>
+        </div>
+      </Sheet>
+    );
+
   return (
     <Sheet open onClose={onClose} title={`Pay ${to.name} ${formatINR(transfer.amount)}`}>
       {to.upiId ? (
         <div className="space-y-3 text-center">
-          <a href={upi} className="block"><Button size="lg">Open UPI app</Button></a>
+          <a href={upi} className="flex h-14 w-full items-center justify-center rounded-2xl bg-brew px-5 text-base font-semibold text-[#fff6ea] shadow-[0_3px_0_#3a2414] active:translate-y-[2px]">Open UPI app</a>
           <p className="text-xs text-muted">On a laptop? Scan this with your phone's UPI app.</p>
           {qr && <img src={qr} alt={`UPI QR for ${to.upiId}`} className="mx-auto h-44 w-44 rounded-xl border border-line" />}
           <p className="font-mono text-xs">{to.upiId}</p>
-          {to.upiId.endsWith("@chaidemo") && (
-            <p className="rounded-xl bg-chai-wash p-2 text-xs text-brew">Demo UPI ID: your UPI app will refuse it and no money moves. Tap “I've paid” below to continue the demo.</p>
-          )}
+          {demoUpi}
         </div>
       ) : (
         <p className="rounded-xl bg-haldi p-3 text-sm text-haldi-ink">{to.name} hasn't added a UPI ID yet. Pay them in cash or ask them to add it in their profile.</p>
       )}
       <div className="mt-4 border-t border-line pt-4">
-        <Button variant="outline" className="w-full" onClick={() => { onSent(transfer.id); onClose(); }}>I've paid — ask {to.name} to confirm</Button>
+        <Button variant="outline" className="w-full" onClick={() => { onSent(transfer.id); onClose(); }}>I've paid: ask {to.name} to confirm</Button>
         <p className="mt-2 text-center text-[11px] text-muted">Opening a UPI app doesn't count as paid. {to.name} confirms when the money lands.</p>
       </div>
     </Sheet>

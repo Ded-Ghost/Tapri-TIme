@@ -1,7 +1,12 @@
 "use client";
-import { Server } from "lucide-react";
+import { Server, Smartphone } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Button, Card } from "@/components/ui";
+import { Button, Card, ErrorNote, Input } from "@/components/ui";
+import { DEVICE_MODE } from "@/lib/client/api";
+
+/** The app's own pages inside the Android app (see capacitor.config.json). */
+const APP_HOME = "https://localhost/";
+const SAVED = "chaiMaths.server";
 
 /** True inside the Chai Maths Android app (its WebView appends this to the user agent). */
 export function useInAndroidApp() {
@@ -10,22 +15,100 @@ export function useInAndroidApp() {
   return inApp;
 }
 
-/** Back to the app's launcher screen to pick a different server. Renders nothing in a browser. */
-export function ChangeServerButton() {
+function normalise(raw: string) {
+  let v = raw.trim().replace(/\/+$/, "");
+  if (!v) return "";
+  if (!/^https?:\/\//i.test(v)) v = `http://${v}`;
+  try {
+    const u = new URL(v);
+    return `${u.protocol}//${u.host}`;
+  } catch {
+    return "";
+  }
+}
+
+/** Resolves if anything answers at the address; rejects on network error or after 6 s. */
+async function probe(url: string) {
+  const ctrl = new AbortController();
+  const t = window.setTimeout(() => ctrl.abort(), 6000);
+  try {
+    await fetch(`${url}/api/me`, { mode: "no-cors", cache: "no-store", signal: ctrl.signal });
+  } finally {
+    window.clearTimeout(t);
+  }
+}
+
+/**
+ * Profile card about where bills live.
+ * - In the app, on this phone: optionally connect to a server so friends pick live on their own phones.
+ * - In the app, on a server: go back to this phone.
+ * - In a browser: nothing (the server is simply the website).
+ */
+export function ServerCard() {
   const inApp = useInAndroidApp();
   const [host, setHost] = useState("");
-  useEffect(() => setHost(window.location.host), []);
-  if (!inApp) return null;
+  const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [failed, setFailed] = useState("");
+  useEffect(() => {
+    setHost(window.location.host);
+    setUrl(localStorage.getItem(SAVED) ?? "");
+  }, []);
+
+  if (!DEVICE_MODE) {
+    if (!inApp) return null;
+    return (
+      <Card className="flex items-center gap-3">
+        <Server className="h-5 w-5 shrink-0 text-chai" />
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted">Live on a server</p>
+          <p className="truncate text-sm font-medium">{host}</p>
+        </div>
+        <Button variant="outline" size="sm" onClick={() => (window.location.href = APP_HOME)}>
+          <Smartphone className="h-4 w-4" /> This phone
+        </Button>
+      </Card>
+    );
+  }
+
+  const go = (target: string) => {
+    localStorage.setItem(SAVED, target);
+    window.location.href = `${target}/`;
+  };
+  const connect = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const target = normalise(url);
+    setErr("");
+    setFailed("");
+    if (!target) return setErr("That doesn't look like an address. Try something like 192.168.1.5:3000");
+    setBusy(true);
+    try {
+      await probe(target);
+      go(target);
+    } catch {
+      setFailed(target);
+      setErr(`Can't reach ${target}. Is the server running, and is this phone on the same Wi-Fi?`);
+      setBusy(false);
+    }
+  };
+
   return (
-    <Card className="flex items-center gap-3">
-      <Server className="h-5 w-5 shrink-0 text-chai" />
-      <div className="min-w-0 flex-1">
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted">Server</p>
-        <p className="truncate text-sm font-medium">{host}</p>
+    <Card className="space-y-3">
+      <div className="flex items-center gap-2">
+        <Server className="h-5 w-5 text-chai" />
+        <p className="font-semibold">Live with friends' phones (optional)</p>
       </div>
-      <Button variant="outline" size="sm" onClick={() => (window.location.href = "https://localhost/?change=1")}>
-        Change
-      </Button>
+      <p className="text-sm text-muted">
+        Right now everything is on this phone. To let each friend pick on their own phone in real time, run the Chai Maths server on a laptop
+        (<code>npm run dev</code>), join the same Wi-Fi, and enter the address it prints. Bills there are separate from the ones here.
+      </p>
+      <form onSubmit={connect} className="flex gap-2">
+        <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="192.168.1.5:3000" inputMode="url" autoCapitalize="none" spellCheck={false} />
+        <Button type="submit" variant="outline" busy={busy}>Connect</Button>
+      </form>
+      <ErrorNote>{err}</ErrorNote>
+      {failed && <button className="text-sm text-brew underline" onClick={() => go(failed)}>Open it anyway</button>}
     </Card>
   );
 }

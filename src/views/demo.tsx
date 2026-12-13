@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Avatar, TapriBanner } from "@/components/art";
 import { Button, Card, Chip, ErrorNote, Spinner } from "@/components/ui";
 import { SAMPLE_BILLS } from "@/lib/client/scan";
-import { api } from "@/lib/client/api";
+import { api, DEVICE_MODE } from "@/lib/client/api";
 
 type DemoInfo = {
   enabled: boolean;
@@ -23,7 +23,7 @@ const ROLE: Record<string, string> = {
   Neha: "Paid for Maggi night: confirm Aman's payment",
 };
 
-export default function DemoPage() {
+export default function DemoView() {
   const router = useRouter();
   const [info, setInfo] = useState<DemoInfo | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -89,7 +89,7 @@ export default function DemoPage() {
                     </Button>
                   </Card>
                 ))}
-                <p className="text-xs text-muted">Tip: open two browsers (or one incognito) as Sid and Rahul to watch claims sync live.</p>
+                <p className="text-xs text-muted">{DEVICE_MODE ? "Tip: switch between friends here to see each person's side of the same bills." : "Tip: open two browsers (or one incognito) as Sid and Rahul to watch claims sync live."}</p>
               </section>
             )}
 

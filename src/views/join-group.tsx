@@ -1,14 +1,14 @@
 "use client";
-import { useParams, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { TapriBanner } from "@/components/art";
 import { Button, Card, ErrorNote, Spinner } from "@/components/ui";
 import { api } from "@/lib/client/api";
+import { to } from "@/lib/client/routes";
 import type { User } from "@/lib/types";
 import { ProfileForm } from "@/components/profile-form";
 
-export default function JoinGroup() {
-  const { code } = useParams<{ code: string }>();
+export default function JoinGroupView({ code }: { code: string }) {
   const router = useRouter();
   const [me, setMe] = useState<User | null | undefined>(undefined);
   const [group, setGroup] = useState<{ name: string; emoji: string; members: number } | null>(null);
@@ -24,7 +24,7 @@ export default function JoinGroup() {
     setBusy(true);
     try {
       const r = await api<{ groupId: string }>(`/api/invites/${code}`, { method: "POST" });
-      router.replace(`/g/${r.groupId}`);
+      router.replace(to.group(r.groupId));
     } catch (e) {
       setErr((e as Error).message);
       setBusy(false);

@@ -1,13 +1,13 @@
 {
   "appId": "com.tapritime.chaimaths",
   "appName": "Chai Maths",
-  "webDir": "mobile/www",
+  "webDir": "out",
   "server": {
     "androidScheme": "https",
     "allowNavigation": [
       "*"
     ],
-    "errorPath": "error.html",
+    "errorPath": "offline.html",
     "cleartext": true
   },
   "android": {

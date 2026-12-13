@@ -1,15 +1,15 @@
 "use client";
-import { useParams, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { TapriBanner } from "@/components/art";
 import { Button, Card, ErrorNote, Spinner } from "@/components/ui";
 import { api } from "@/lib/client/api";
+import { to } from "@/lib/client/routes";
 import type { User } from "@/lib/types";
 import { ProfileForm } from "@/components/profile-form";
 
 /** Guest entry: join one bill without joining the group. */
-export default function JoinBill() {
-  const { code } = useParams<{ code: string }>();
+export default function JoinBillView({ code }: { code: string }) {
   const router = useRouter();
   const [me, setMe] = useState<User | null | undefined>(undefined);
   const [bill, setBill] = useState<{ title: string; group: string } | null>(null);
@@ -25,7 +25,7 @@ export default function JoinBill() {
     setBusy(true);
     try {
       const r = await api<{ sessionId: string }>(`/api/join/${code}`, { method: "POST" });
-      router.replace(`/s/${r.sessionId}`);
+      router.replace(to.bill(r.sessionId));
     } catch (e) {
       setErr((e as Error).message);
       setBusy(false);
