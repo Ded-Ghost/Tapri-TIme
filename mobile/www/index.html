@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#a8612f" />
+  <title>Chai Maths</title>
+  <link rel="stylesheet" href="launcher.css" />
+</head>
+<body>
+  <header class="banner">
+    <h1>Chai Maths <img src="glass.svg" alt="" class="glass" /></h1>
+    <p>Split the tapri bill in 30 seconds</p>
+  </header>
+
+  <main>
+    <section id="connecting" class="card" hidden>
+      <div class="spinner"></div>
+      <p>Connecting to <b id="connecting-url"></b>…</p>
+      <button type="button" class="link" id="cancel">Change server</button>
+    </section>
+
+    <form id="form" class="card" novalidate hidden>
+      <h2>Connect to your Chai Maths server</h2>
+      <p class="muted">
+        The app syncs bills through a Chai Maths server. If it runs on a laptop, connect this phone to the
+        <b>same Wi-Fi</b> and type the address the laptop shows, e.g. <code>http://192.168.1.5:3000</code>.
+      </p>
+      <label for="url">Server address</label>
+      <input id="url" type="text" inputmode="url" enterkeyhint="go" autocapitalize="none" autocomplete="url" spellcheck="false"
+             placeholder="http://192.168.1.5:3000" required />
+      <p id="error" class="error" hidden></p>
+      <button type="submit" class="primary">Connect</button>
+      <button type="button" class="link" id="open-anyway" hidden>Open it anyway</button>
+    </form>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="launcher.js"></script>
+</body>
+</html>

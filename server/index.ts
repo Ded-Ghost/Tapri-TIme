@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import os from "node:os";
 import next from "next";
 import { Server } from "socket.io";
 import { canViewSession, handleApi, setBroadcast, userFromCookie } from "./api";
@@ -48,6 +49,12 @@ server.on("upgrade", (req, socket, head) => {
 
 server.listen(port, hostname, () => {
   console.log(`☕ Chai Maths ready on http://localhost:${port}${dev ? " (dev)" : ""}`);
+  // Addresses phones on the same network (and the Android app) can use.
+  const lan = Object.values(os.networkInterfaces())
+    .flat()
+    .filter((i) => i && i.family === "IPv4" && !i.internal)
+    .map((i) => `http://${i!.address}:${port}`);
+  if (hostname === "0.0.0.0" && lan.length) console.log(`   Phones on the same Wi-Fi: ${lan.join("  or  ")}`);
 });
 }
 

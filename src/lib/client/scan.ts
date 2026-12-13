@@ -1,98 +1,87 @@
 "use client";
 import { parseReceiptText } from "../receipt/parseText";
+import { grayToRgba, prepareForOcr } from "../receipt/preprocess";
+import { TESSERACT_PARAMS } from "../receipt/tesseractParams";
 import type { Receipt } from "../types";
 import { api } from "./api";
 
-async function loadImage(file: File): Promise<HTMLImageElement> {
+async function loadImage(file: Blob): Promise<HTMLImageElement> {
   const url = URL.createObjectURL(file);
-  const img = new Image();
-  img.src = url;
-  await img.decode();
-  return img;
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    return img;
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 }
 
-function canvasFor(img: HTMLImageElement, maxSide: number, minSide = 0) {
-  let scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-  if (minSide && Math.min(img.width, img.height) * scale < minSide) scale = minSide / Math.min(img.width, img.height);
+/** Draw the photo (browsers apply EXIF rotation here) at most `maxSide` px on its long edge. */
+function draw(img: HTMLImageElement, maxSide: number) {
+  const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
   const c = document.createElement("canvas");
-  c.width = Math.round(img.width * scale);
-  c.height = Math.round(img.height * scale);
+  c.width = Math.round(img.naturalWidth * scale);
+  c.height = Math.round(img.naturalHeight * scale);
   c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
   return c;
 }
 
-/** Grayscale → contrast stretch → Otsu threshold. Helps Tesseract a lot on phone photos. */
-function binarise(c: HTMLCanvasElement) {
-  const ctx = c.getContext("2d")!;
-  const d = ctx.getImageData(0, 0, c.width, c.height);
-  const px = d.data;
-  const gray = new Uint8ClampedArray(px.length / 4);
-  const hist = new Array<number>(256).fill(0);
-  for (let i = 0; i < gray.length; i++) {
-    const g = 0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2];
-    gray[i] = g;
-    hist[gray[i]]++;
-  }
-  // stretch between 2nd and 98th percentile
-  let lo = 0, hi = 255, acc = 0;
-  for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc > gray.length * 0.02) { lo = v; break; } }
-  acc = 0;
-  for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc > gray.length * 0.02) { hi = v; break; } }
-  const span = Math.max(1, hi - lo);
-  hist.fill(0);
-  for (let i = 0; i < gray.length; i++) { gray[i] = ((gray[i] - lo) * 255) / span; hist[gray[i]]++; }
-  // Otsu
-  let sum = 0;
-  for (let v = 0; v < 256; v++) sum += v * hist[v];
-  let sumB = 0, wB = 0, best = 0, threshold = 128;
-  for (let t = 0; t < 256; t++) {
-    wB += hist[t];
-    if (!wB) continue;
-    const wF = gray.length - wB;
-    if (!wF) break;
-    sumB += t * hist[t];
-    const between = wB * wF * (sumB / wB - (sum - sumB) / wF) ** 2;
-    if (between > best) { best = between; threshold = t; }
-  }
-  for (let i = 0; i < gray.length; i++) {
-    const v = gray[i] > threshold ? 255 : 0;
-    px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = v;
-  }
-  ctx.putImageData(d, 0, 0);
-  return c;
+export type ScanProgress = (msg: string, pct?: number) => void;
+export interface ScanResult {
+  receipt: Receipt;
+  note: string;
+  /** Exactly what the OCR read, so people can see why a line was missed. */
+  rawText: string | null;
 }
 
-export type ScanProgress = (msg: string, pct?: number) => void;
-
-export async function scanReceipt(sessionId: string, file: File, useGemini: boolean, progress: ScanProgress): Promise<{ receipt: Receipt; note: string }> {
+export async function scanReceipt(sessionId: string, file: Blob, useGemini: boolean, progress: ScanProgress): Promise<ScanResult> {
   const img = await loadImage(file);
   if (useGemini) {
     try {
       progress("Reading the bill with Gemini…");
-      const jpeg = canvasFor(img, 1600).toDataURL("image/jpeg", 0.85);
+      const jpeg = draw(img, 1600).toDataURL("image/jpeg", 0.85);
       const r = await api<{ receipt: Receipt }>(`/api/sessions/${sessionId}/scan`, { body: { image: jpeg } });
-      return { receipt: r.receipt, note: "Read by Gemini. Check every line before sharing." };
+      return { receipt: r.receipt, note: "Read by Gemini. Check every line before sharing.", rawText: null };
     } catch (e) {
       progress(`Gemini couldn't read it (${(e as Error).message}). Trying on-device OCR…`);
     }
   }
+
   progress("Cleaning up the photo…");
-  const canvas = binarise(canvasFor(img, 2200, 1200));
-  const { createWorker, PSM } = await import("tesseract.js");
+  const src = draw(img, 2400);
+  const pixels = src.getContext("2d")!.getImageData(0, 0, src.width, src.height);
+  const prepared = prepareForOcr(pixels.data, src.width, src.height);
+  const canvas = document.createElement("canvas");
+  canvas.width = prepared.width;
+  canvas.height = prepared.height;
+  canvas.getContext("2d")!.putImageData(new ImageData(grayToRgba(prepared) as Uint8ClampedArray<ArrayBuffer>, prepared.width, prepared.height), 0, 0);
+
+  const { createWorker } = await import("tesseract.js");
   const worker = await createWorker("eng", 1, {
     logger: (m: { status: string; progress: number }) => progress(m.status === "recognizing text" ? "Reading text…" : "Loading OCR…", m.progress),
   });
   try {
-    await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_BLOCK, preserve_interword_spaces: "1" });
+    await worker.setParameters(TESSERACT_PARAMS as unknown as Record<string, string>);
     const { data } = await worker.recognize(canvas);
-    const parsed = parseReceiptText(data.text);
-    const { unparsed, subtotal, ...receipt } = parsed;
+    const { unparsed, subtotal, ...receipt } = parseReceiptText(data.text);
     void subtotal;
+    const found = receipt.items.length;
     return {
       receipt,
-      note: `On-device OCR (${Math.round(data.confidence)}% confident).${unparsed.length ? ` Couldn't place: ${unparsed.slice(0, 3).join(" · ")}` : ""} Please check every line.`,
+      rawText: data.text,
+      note:
+        (found ? `Found ${found} item${found === 1 ? "" : "s"} on this device (${Math.round(data.confidence)}% OCR confidence).` : "Couldn't find any items. Try a flatter, brighter photo, or type them in.") +
+        (unparsed.length ? ` Skipped: ${unparsed.slice(0, 3).join(" · ")}.` : "") +
+        " Check every line before sharing.",
     };
   } finally {
     await worker.terminate();
   }
 }
+
+export const SAMPLE_BILLS = [
+  { file: "/samples/raju-tea-stall.png", label: "Raju Tea Stall", hint: "thermal print, GST" },
+  { file: "/samples/momo-corner.png", label: "The Momo Corner", hint: "service charge, discount" },
+  { file: "/samples/sharma-canteen-photo.jpg", label: "Sharma Ji Canteen", hint: "tilted phone photo" },
+];

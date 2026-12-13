@@ -1,5 +1,5 @@
 "use client";
-import { Camera, Check, Link2, Mic, Minus, Plus, Share2, Sparkles, Trash2, UserPlus, Users } from "lucide-react";
+import { Camera, Check, ImageUp, Link2, Mic, Minus, Plus, Share2, Sparkles, Trash2, UserPlus, Users } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import QRCode from "qrcode";
@@ -10,7 +10,7 @@ import type { BillAnalysis } from "@/lib/engine/bill";
 import { formatINR, paiseToDecimal, parseRupees } from "@/lib/engine/money";
 import { formatUnits } from "@/lib/engine/quantity";
 import { api, ApiError, useLive } from "@/lib/client/api";
-import { scanReceipt } from "@/lib/client/scan";
+import { SAMPLE_BILLS, scanReceipt } from "@/lib/client/scan";
 import type { InterpretResult } from "@/lib/interpret/types";
 import type { Charge, Claim, Participant, Receipt, ReceiptItem, Session, Transfer, User } from "@/lib/types";
 
@@ -93,8 +93,10 @@ function DraftEditor({ v }: { v: View }) {
   const [busy, setBusy] = useState(false);
   const [scanMsg, setScanMsg] = useState("");
   const [note, setNote] = useState("");
+  const [rawText, setRawText] = useState<string | null>(null);
   const [err, setErr] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
 
   const itemsTotal = r.items.reduce((a, i) => a + i.lineTotal, 0);
   const total = itemsTotal + r.charges.reduce((a, c) => a + c.amount, 0);
@@ -103,15 +105,18 @@ function DraftEditor({ v }: { v: View }) {
   const save = async (next = r) => {
     await api(`/api/sessions/${v.session.id}/receipt`, { method: "PUT", body: next });
   };
-  const onFile = async (f: File | undefined) => {
+  const onFile = async (f: Blob | undefined) => {
     if (!f) return;
     setErr("");
     setNote("");
+    setRawText(null);
+    setScanMsg("Opening photo…");
     try {
-      const { receipt, note } = await scanReceipt(v.session.id, f, v.geminiEnabled, (m, p) => setScanMsg(p !== undefined ? `${m} ${Math.round(p * 100)}%` : m));
-      setR(receipt);
-      setNote(note);
-      await save(receipt);
+      const res = await scanReceipt(v.session.id, f, v.geminiEnabled, (m, p) => setScanMsg(p !== undefined ? `${m} ${Math.round(p * 100)}%` : m));
+      setR(res.receipt);
+      setNote(res.note);
+      setRawText(res.rawText);
+      await save(res.receipt);
     } catch (e) {
       setErr(`Couldn't read that photo: ${(e as Error).message}. You can type the items in instead.`);
     } finally {
@@ -134,13 +139,44 @@ function DraftEditor({ v }: { v: View }) {
 
   return (
     <div className="mx-auto max-w-xl space-y-4">
-      <input ref={fileRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
-      <Button size="lg" onClick={() => fileRef.current?.click()} busy={!!scanMsg}>
-        <Camera className="h-5 w-5" /> {r.items.length ? "Scan again" : "Scan & Add Receipt"}
-      </Button>
+      {/* Two inputs: one opens the camera straight away, the other the gallery. */}
+      <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ""; }} />
+      <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ""; }} />
+      <div className="flex gap-2">
+        <Button size="lg" className="flex-1" onClick={() => cameraRef.current?.click()} busy={!!scanMsg}>
+          <Camera className="h-5 w-5" /> {r.items.length ? "Scan again" : "Scan Receipt"}
+        </Button>
+        <Button size="lg" variant="outline" className="w-auto shrink-0 px-4" onClick={() => fileRef.current?.click()} disabled={!!scanMsg} aria-label="Upload a photo of the bill">
+          <ImageUp className="h-5 w-5" /> Upload
+        </Button>
+      </div>
       {scanMsg && <p className="animate-rise text-center font-hand text-lg text-brew">{scanMsg}</p>}
       {!v.geminiEnabled && <p className="text-center text-xs text-muted">Scanning on this device with Tesseract. Add a GEMINI_API_KEY on the server for sharper reading.</p>}
+      {!r.items.length && !scanMsg && (
+        <div className="rounded-2xl border border-dashed border-line p-3">
+          <p className="mb-2 text-center text-xs font-semibold uppercase tracking-wide text-muted">No bill handy? Try a sample</p>
+          <div className="grid grid-cols-3 gap-2">
+            {SAMPLE_BILLS.map((b) => (
+              <button
+                key={b.file}
+                className="flex flex-col items-center gap-1 rounded-xl border border-line bg-paper p-2 text-center transition hover:-translate-y-0.5 hover:shadow-card"
+                onClick={async () => onFile(await (await fetch(b.file)).blob())}
+              >
+                <img src={b.file} alt={`Sample bill: ${b.label}`} className="h-20 w-full rounded-md object-cover object-top" />
+                <span className="text-xs font-semibold leading-tight">{b.label}</span>
+                <span className="text-[10px] leading-tight text-muted">{b.hint}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {note && <p className="rounded-xl border border-haldi-ink/20 bg-haldi px-3 py-2 text-sm text-haldi-ink">{note}</p>}
+      {rawText && (
+        <details className="rounded-xl border border-line bg-paper px-3 py-2 text-sm">
+          <summary className="cursor-pointer text-muted">What the scanner read</summary>
+          <pre className="mt-2 max-h-60 overflow-auto whitespace-pre-wrap font-mono text-[11px] leading-snug">{rawText}</pre>
+        </details>
+      )}
       <ErrorNote>{err}</ErrorNote>
 
       <div className="receipt-paper space-y-3 px-4 py-7">
@@ -217,6 +253,13 @@ function MoneyInput({ value, onChange, allowNegative }: { value: number; onChang
 }
 
 // ---------------------------------------------------------------- claiming
+
+/** How much of the item one sharer ends up with, in centi-units (for display). */
+function sharePortion(st: BillAnalysis["items"][number], participantId: string): number {
+  const total = st.shareClaims.reduce((a, c) => a + c.value, 0);
+  const mine = st.shareClaims.find((c) => c.participantId === participantId)?.value ?? 0;
+  return total ? Math.round((st.remainingCenti * mine) / total) : 0;
+}
 
 function Claiming({ v, me, isHost }: { v: View; me: P | null; isHost: boolean }) {
   const [actingId, setActingId] = useState<string | null>(me?.id ?? null);
@@ -312,7 +355,9 @@ function Claiming({ v, me, isHost }: { v: View; me: P | null; isHost: boolean })
                     >
                       <Minus className="h-4 w-4" />
                     </button>
-                    <span className="w-7 text-center text-sm font-semibold">{myClaim ? (myClaim.mode === "share" ? "½·" : formatUnits(myClaim.value)) : 0}</span>
+                    <span className="w-7 text-center text-sm font-semibold" title={myClaim?.mode === "share" ? "Your part of the shared portion" : undefined}>
+                      {myClaim ? (myClaim.mode === "share" ? formatUnits(sharePortion(st, myClaim.participantId)) : formatUnits(myClaim.value)) : 0}
+                    </span>
                     <button
                       onClick={() => setClaim(item.id, "units", (myClaim?.mode === "units" ? myClaim.value : 0) + 100)}
                       className="grid h-8 w-8 place-items-center rounded-lg bg-chai text-white shadow-[0_2px_0_#8b4c1f] active:translate-y-px" aria-label={`One more ${item.name}`}
@@ -328,7 +373,10 @@ function Claiming({ v, me, isHost }: { v: View; me: P | null; isHost: boolean })
                 ))}
                 {st.shareClaims.length > 0 && (
                   <Chip tone="chai" className="animate-pop">
-                    {st.shareClaims.map((c) => byId.get(c.participantId)?.name).join(" & ")} sharing{st.remainingCenti < st.quantityCenti ? ` ${formatUnits(st.remainingCenti)}` : ""}
+                    {st.shareClaims.map((c) => byId.get(c.participantId)?.name).join(" & ")} sharing{" "}
+                    {st.shareClaims.every((c) => c.value === st.shareClaims[0].value)
+                      ? `${formatUnits(sharePortion(st, st.shareClaims[0].participantId))} each`
+                      : formatUnits(st.remainingCenti)}
                   </Chip>
                 )}
                 {st.state === "unassigned" && <Chip tone="haldi">{formatUnits(st.remainingCenti)} left · {formatINR(st.unassignedAmount)}</Chip>}
@@ -681,6 +729,9 @@ function PaySheet({ transfer, v, onClose, onSent }: { transfer: Transfer | null;
           <p className="text-xs text-muted">On a laptop? Scan this with your phone's UPI app.</p>
           {qr && <img src={qr} alt={`UPI QR for ${to.upiId}`} className="mx-auto h-44 w-44 rounded-xl border border-line" />}
           <p className="font-mono text-xs">{to.upiId}</p>
+          {to.upiId.endsWith("@chaidemo") && (
+            <p className="rounded-xl bg-chai-wash p-2 text-xs text-brew">Demo UPI ID: your UPI app will refuse it and no money moves. Tap “I've paid” below to continue the demo.</p>
+          )}
         </div>
       ) : (
         <p className="rounded-xl bg-haldi p-3 text-sm text-haldi-ink">{to.name} hasn't added a UPI ID yet. Pay them in cash or ask them to add it in their profile.</p>

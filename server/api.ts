@@ -4,6 +4,7 @@ import { z } from "zod";
 import { analyzeBill, computeBalances, MAX_PAISE, simplifyDebts } from "../src/lib/engine";
 import { interpretWithRules } from "../src/lib/interpret/rules";
 import type { Participant, Receipt, Session, User } from "../src/lib/types";
+import { demoEnabled, demoUsers, seedDemo } from "./demo";
 import { geminiEnabled, interpretWithGemini, scanReceiptWithGemini } from "./gemini";
 import { db, newCode, newId, now, persist } from "./store";
 
@@ -21,8 +22,8 @@ const fail = (status: number, msg: string, details?: unknown): never => {
 const SECRET = process.env.SESSION_SECRET || db.secret;
 const sign = (id: string) => createHmac("sha256", SECRET).update(id).digest("base64url");
 
-export function userFromCookie(header: string | undefined): User | null {
-  const raw = /(?:^|;\s*)cm_uid=([^;]+)/.exec(header ?? "")?.[1];
+export function userFromCookie(header: string | undefined, name = "cm_uid"): User | null {
+  const raw = new RegExp(`(?:^|;\\s*)${name}=([^;]+)`).exec(header ?? "")?.[1];
   if (!raw) return null;
   const [id, sig] = decodeURIComponent(raw).split(".");
   if (!id || !sig) return null;
@@ -31,9 +32,22 @@ export function userFromCookie(header: string | undefined): User | null {
   if (expected.length !== got.length || !timingSafeEqual(expected, got)) return null;
   return db.users.find((u) => u.id === id) ?? null;
 }
-function setCookie(res: ServerResponse, userId: string) {
-  const secure = process.env.NODE_ENV === "production" && process.env.INSECURE_COOKIES !== "1" ? "; Secure" : "";
-  res.setHeader("Set-Cookie", `cm_uid=${encodeURIComponent(`${userId}.${sign(userId)}`)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${secure}`);
+/**
+ * Secure cookies are dropped by browsers on plain http, which would log
+ * everyone out when the app is served over a LAN IP. So mark them Secure
+ * only when the request really arrived over https (directly or via a proxy).
+ */
+const isHttps = (req: IncomingMessage) =>
+  Boolean((req.socket as { encrypted?: boolean }).encrypted) ||
+  String(req.headers["x-forwarded-proto"] ?? "").split(",")[0].trim() === "https";
+const cookie = (req: IncomingMessage, name: string, userId: string | null) => {
+  const secure = isHttps(req) ? "; Secure" : "";
+  return userId
+    ? `${name}=${encodeURIComponent(`${userId}.${sign(userId)}`)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${secure}`
+    : `${name}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`;
+};
+function setCookie(req: IncomingMessage, res: ServerResponse, userId: string) {
+  res.setHeader("Set-Cookie", cookie(req, "cm_uid", userId));
 }
 
 // ---------------- realtime hook (set by server/index.ts) ----------------
@@ -182,7 +196,7 @@ const parse = <T>(schema: z.ZodType<T>, body: unknown): T => {
 
 // ---------------- routes ----------------
 
-type Ctx = { user: User | null; body: unknown; params: Record<string, string>; res: ServerResponse };
+type Ctx = { user: User | null; body: unknown; params: Record<string, string>; res: ServerResponse; req: IncomingMessage };
 type Handler = (ctx: Ctx & { user: User }) => unknown | Promise<unknown>;
 type Route = { method: string; pattern: RegExp; keys: string[]; handler: Handler; public?: boolean };
 const routes: Route[] = [];
@@ -192,12 +206,12 @@ function route(method: string, path: string, handler: Handler, opts: { public?: 
   routes.push({ method, pattern, keys, handler, public: opts.public });
 }
 
-route("GET", "/api/me", ({ user }) => ({ user, geminiEnabled }), { public: true });
+route("GET", "/api/me", ({ user }) => ({ user, geminiEnabled, demoEnabled }), { public: true });
 
 route(
   "POST",
   "/api/me",
-  ({ user, body, res }) => {
+  ({ user, body, res, req }) => {
     const input = parse(z.object({ name: z.string().trim().min(1).max(40), upiId: z.string().trim().max(256).nullable().optional() }), body);
     if (input.upiId && !UPI.test(input.upiId)) fail(400, "That doesn't look like a UPI ID (e.g. sid@okaxis)");
     if (user) {
@@ -210,7 +224,7 @@ route(
     const u: User = { id: newId(), name: input.name, upiId: input.upiId || null, createdAt: now() };
     db.users.push(u);
     persist();
-    setCookie(res, u.id);
+    setCookie(req, res, u.id);
     return { user: u };
   },
   { public: true },
@@ -489,6 +503,49 @@ route("POST", "/api/transfers/:id/:action", ({ user, params }) => {
   return { ok: true };
 });
 
+// ---------------- demo mode ----------------
+
+const requireDemo = () => {
+  if (!demoEnabled) fail(404, "Demo mode is off on this server");
+};
+
+route("GET", "/api/demo", ({ user, req }) => ({
+  enabled: demoEnabled,
+  users: demoEnabled ? demoUsers() : [],
+  current: user ? { id: user.id, name: user.name, demo: Boolean(user.demo) } : null,
+  previous: (() => {
+    const prev = userFromCookie(req.headers.cookie, "cm_prev");
+    return prev ? { id: prev.id, name: prev.name } : null;
+  })(),
+}), { public: true });
+
+route("POST", "/api/demo/seed", () => {
+  requireDemo();
+  return { users: seedDemo() };
+}, { public: true });
+
+route("POST", "/api/demo/login/:userId", ({ user, params, res, req }) => {
+  requireDemo();
+  const target = db.users.find((u) => u.id === params.userId && u.demo) ?? fail(404, "Not a demo persona");
+  const cookies = [cookie(req, "cm_uid", target.id)];
+  // Remember the real profile on this device so "switch back" works.
+  if (user && !user.demo) cookies.push(cookie(req, "cm_prev", user.id));
+  res.setHeader("Set-Cookie", cookies);
+  return { user: target };
+}, { public: true });
+
+route("POST", "/api/demo/restore", ({ req, res }) => {
+  const prev = userFromCookie(req.headers.cookie, "cm_prev");
+  if (!prev) fail(404, "No saved profile on this device");
+  res.setHeader("Set-Cookie", [cookie(req, "cm_uid", prev!.id), cookie(req, "cm_prev", null)]);
+  return { user: prev };
+}, { public: true });
+
+route("POST", "/api/demo/logout", ({ res, req }) => {
+  res.setHeader("Set-Cookie", [cookie(req, "cm_uid", null)]);
+  return { ok: true };
+}, { public: true });
+
 // ---------------- dispatcher ----------------
 
 async function readBody(req: IncomingMessage): Promise<unknown> {
@@ -527,7 +584,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse) {
       const user = userFromCookie(req.headers.cookie);
       if (!user && !r.public) fail(401, "Tell us your name first");
       const body = await readBody(req);
-      const data = await r.handler({ user: user as User, body, params, res });
+      const data = await r.handler({ user: user as User, body, params, res, req });
       return send(200, data ?? { ok: true });
     }
     fail(404, "Not found");

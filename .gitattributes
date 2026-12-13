@@ -1,0 +1,6 @@
+# The Android build runs on Linux: keep the Gradle wrapper script with Unix line endings.
+android/gradlew text eol=lf
+*.bat text eol=crlf
+*.jar binary
+*.png binary
+*.jpg binary

@@ -55,8 +55,8 @@ export function TapriBanner({ title = "Chai Maths", subtitle }: { title?: string
     <div className="relative overflow-hidden rounded-b-[28px] bg-gradient-to-br from-[#9c5a2e] via-[#b06a37] to-[#c98a55] px-5 pb-6 pt-6 text-[#fff6ea] shadow-card sm:rounded-[28px]">
       <div className="pointer-events-none absolute inset-0 opacity-15" style={{ backgroundImage: "repeating-linear-gradient(115deg, #fff 0 1px, transparent 1px 14px)" }} />
       <div className="relative z-10 max-w-[60%]">
-        <h1 className="font-hand text-[2.1rem] font-bold leading-none drop-shadow-sm">
-          {title} <span className="inline-block align-middle text-2xl">☕</span>
+        <h1 className="flex items-center gap-1.5 whitespace-nowrap font-hand text-[2.1rem] font-bold leading-none drop-shadow-sm">
+          {title} <ChaiGlass className="h-8 w-6 shrink-0" />
         </h1>
         {subtitle && <p className="mt-2 text-[13px] leading-snug text-[#fde9d2]">{subtitle}</p>}
       </div>

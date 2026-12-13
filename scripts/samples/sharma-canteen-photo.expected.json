@@ -1,0 +1,32 @@
+{
+  "merchant": "Sharma Ji Ki Canteen",
+  "items": [
+    {
+      "name": "Cutting Chai",
+      "quantity": 6,
+      "lineTotal": 6000
+    },
+    {
+      "name": "Vada Pav",
+      "quantity": 3,
+      "lineTotal": 7500
+    },
+    {
+      "name": "Maggi",
+      "quantity": 2,
+      "lineTotal": 9000
+    },
+    {
+      "name": "Bread Omelette",
+      "quantity": 2,
+      "lineTotal": 8000
+    },
+    {
+      "name": "Nimbu Soda",
+      "quantity": 1,
+      "lineTotal": 3000
+    }
+  ],
+  "charges": [],
+  "printedTotal": 33500
+}

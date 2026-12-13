@@ -40,7 +40,10 @@ export default function GroupPage() {
   if (error) return <main className="mx-auto max-w-md p-6"><ErrorNote>{error.message}</ErrorNote><Link className="mt-4 block text-brew underline" href="/">Home</Link></main>;
   if (!data) return <Spinner label="Pouring chai…" />;
   const { group, insights, activity } = data;
-  const active = group.sessions.find((s) => s.status !== "settled");
+  const unsettled = group.sessions.filter((s) => s.status !== "settled");
+  // Feature the bill people are still picking from; list the rest below it.
+  const active = unsettled.find((s) => s.status === "open" || s.status === "draft") ?? unsettled[0];
+  const otherOpen = unsettled.filter((s) => s !== active);
   const history = group.sessions.filter((s) => s.status === "settled");
 
   const startBill = async (e: React.FormEvent) => {
@@ -61,8 +64,8 @@ export default function GroupPage() {
       <Link href="/"><TapriBanner subtitle="Mini intelligent bill-splitting cutting chai stall" /></Link>
       <div className="space-y-4 px-4 pt-5">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="truncate text-2xl font-bold">{group.emoji} {group.name}</h2>
-          <button onClick={() => setInvite(true)} className="flex items-center gap-1.5 rounded-full border border-line bg-paper px-2 py-1 text-xs font-medium shadow-card">
+          <h2 className="line-clamp-2 min-w-0 text-xl font-bold leading-tight">{group.emoji} {group.name}</h2>
+          <button onClick={() => setInvite(true)} className="flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-paper px-2 py-1 text-xs font-medium shadow-card">
             <AvatarStack people={group.members.map((m) => ({ id: m.userId, name: m.name }))} size={20} />
             {group.members.length} friends
           </button>
@@ -104,7 +107,19 @@ export default function GroupPage() {
           </div>
         )}
 
-        {!active && (
+        {otherOpen.map((s) => (
+          <Link key={s.id} href={`/s/${s.id}`} className="block">
+            <Card className="flex items-center justify-between gap-2 py-3">
+              <div className="min-w-0">
+                <p className="truncate font-semibold">{s.title}</p>
+                <p className="text-xs text-muted">{STATUS[s.status]} · {formatINR(s.total)}</p>
+              </div>
+              <Chip tone={s.status === "settling" ? "haldi" : "chai"}>{s.status === "settling" ? "Payments due" : "Open"}</Chip>
+            </Card>
+          </Link>
+        ))}
+
+        {(!active || active.status === "settling") && (
           <form onSubmit={startBill} className="space-y-2">
             <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Where are you? e.g. Chai & Bun Maska at Raju Tapri" maxLength={60} />
             <Button size="lg" busy={busy} type="submit"><Camera className="h-5 w-5" /> Scan &amp; Add Receipt</Button>

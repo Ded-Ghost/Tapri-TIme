@@ -15,13 +15,17 @@ type GroupRow = { id: string; name: string; emoji: string; members: { userId: st
 export default function Home() {
   const router = useRouter();
   const [me, setMe] = useState<User | null | undefined>(undefined);
+  const [demoEnabled, setDemoEnabled] = useState(false);
   const [groups, setGroups] = useState<GroupRow[] | null>(null);
   const [newName, setNewName] = useState("");
   const [code, setCode] = useState("");
   const [err, setErr] = useState("");
 
   useEffect(() => {
-    api<{ user: User | null }>("/api/me").then((r) => setMe(r.user));
+    api<{ user: User | null; demoEnabled: boolean }>("/api/me").then((r) => {
+      setMe(r.user);
+      setDemoEnabled(r.demoEnabled);
+    });
   }, []);
   useEffect(() => {
     if (me) api<{ groups: GroupRow[] }>("/api/groups").then((r) => setGroups(r.groups));
@@ -38,6 +42,9 @@ export default function Home() {
           <p className="mb-4 text-sm text-muted">No signup. Your name and UPI ID stay on this device's profile.</p>
           <ProfileForm user={null} onSaved={setMe} />
         </Card>
+        <Link href="/demo" className="mx-4 mt-3 block rounded-2xl border border-dashed border-line p-3 text-center text-sm text-brew">
+          Just looking? <b>Try the demo gang →</b>
+        </Link>
       </main>
     );
 
@@ -57,6 +64,12 @@ export default function Home() {
             <UserRound className="h-4 w-4 text-brew" />
           </Link>
         </div>
+        {me.demo && (
+          <Link href="/demo" className="flex items-center justify-between rounded-xl border border-chai/30 bg-chai-wash px-3 py-2 text-sm">
+            <span>Demo mode: you're <b>{me.name}</b></span>
+            <span className="font-semibold text-chai underline">Switch person</span>
+          </Link>
+        )}
 
         {groups === null ? (
           <Spinner />
@@ -120,6 +133,9 @@ export default function Home() {
           </form>
           <div className="mt-2"><ErrorNote>{err}</ErrorNote></div>
         </Card>
+        {demoEnabled && !me.demo && (
+          <Link href="/demo" className="block text-center text-sm text-brew underline">Show the app with demo data</Link>
+        )}
       </div>
     </main>
   );

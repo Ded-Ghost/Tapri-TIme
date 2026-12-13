@@ -1,0 +1,45 @@
+{
+  "merchant": "Raju Tea Stall",
+  "items": [
+    {
+      "name": "Masala Chai",
+      "quantity": 5,
+      "lineTotal": 10000
+    },
+    {
+      "name": "Bun Maska",
+      "quantity": 2,
+      "lineTotal": 8000
+    },
+    {
+      "name": "Samosa Pav",
+      "quantity": 4,
+      "lineTotal": 12000
+    },
+    {
+      "name": "Cheese Grill Sandwich",
+      "quantity": 1,
+      "lineTotal": 14000
+    },
+    {
+      "name": "Cold Coffee",
+      "quantity": 1,
+      "lineTotal": 9000
+    }
+  ],
+  "charges": [
+    {
+      "kind": "tax",
+      "amount": 1325
+    },
+    {
+      "kind": "tax",
+      "amount": 1325
+    },
+    {
+      "kind": "roundoff",
+      "amount": -50
+    }
+  ],
+  "printedTotal": 55600
+}

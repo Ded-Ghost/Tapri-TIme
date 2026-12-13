@@ -1,0 +1,53 @@
+{
+  "merchant": "The Momo Corner",
+  "items": [
+    {
+      "name": "Veg Steamed Momos",
+      "quantity": 2,
+      "lineTotal": 24000
+    },
+    {
+      "name": "Chicken Fried Momos",
+      "quantity": 1,
+      "lineTotal": 18000
+    },
+    {
+      "name": "Thukpa",
+      "quantity": 2,
+      "lineTotal": 30000
+    },
+    {
+      "name": "Lemon Iced Tea",
+      "quantity": 3,
+      "lineTotal": 22500
+    },
+    {
+      "name": "Brownie With Ice Cream",
+      "quantity": 1,
+      "lineTotal": 16000
+    }
+  ],
+  "charges": [
+    {
+      "kind": "discount",
+      "amount": -11050
+    },
+    {
+      "kind": "service",
+      "amount": 4973
+    },
+    {
+      "kind": "tax",
+      "amount": 2611
+    },
+    {
+      "kind": "tax",
+      "amount": 2611
+    },
+    {
+      "kind": "roundoff",
+      "amount": -45
+    }
+  ],
+  "printedTotal": 109600
+}

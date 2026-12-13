@@ -61,6 +61,8 @@ export interface User {
   name: string;
   upiId: string | null;
   createdAt: string;
+  /** Seeded demo persona (see server/demo.ts). */
+  demo?: boolean;
 }
 
 export interface Group {
@@ -70,6 +72,7 @@ export interface Group {
   inviteCode: string;
   createdById: string;
   createdAt: string;
+  demo?: boolean;
 }
 
 export interface Membership {
