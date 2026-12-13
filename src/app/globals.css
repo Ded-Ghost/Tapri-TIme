@@ -1,0 +1,91 @@
+@import "tailwindcss";
+
+@theme {
+  --color-cream: #f7f0e4;
+  --color-paper: #fffaf2;
+  --color-line: #e7d9c3;
+  --color-ink: #3a2a1d;
+  --color-muted: #8a7560;
+  --color-chai: #b8692f;
+  --color-chai-soft: #f3dcc3;
+  --color-chai-wash: #fbeee0;
+  --color-brew: #5b3a22;
+  --color-brew-dark: #472c18;
+  --color-leaf: #2f6b3c;
+  --color-leaf-soft: #dcefdc;
+  --color-haldi: #fbefc8;
+  --color-haldi-ink: #8a6512;
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-hand: var(--font-kalam), cursive;
+  --shadow-card: 0 1px 0 rgba(91, 58, 34, 0.04), 0 6px 18px -10px rgba(91, 58, 34, 0.25);
+}
+
+html,
+body {
+  background: var(--color-cream);
+  color: var(--color-ink);
+}
+body {
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+  background-image: radial-gradient(rgba(91, 58, 34, 0.05) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+/* Torn receipt paper: zig-zag top and bottom edges. */
+.receipt-paper {
+  position: relative;
+  background: #fffdf8;
+  --zz: 9px;
+  -webkit-mask:
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / calc(var(--zz) * 2) 51% repeat-x,
+    conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / calc(var(--zz) * 2) 51% repeat-x;
+  mask:
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / calc(var(--zz) * 2) 51% repeat-x,
+    conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / calc(var(--zz) * 2) 51% repeat-x;
+  filter: drop-shadow(0 4px 8px rgba(91, 58, 34, 0.12));
+}
+
+.stamp {
+  border: 2px solid currentColor;
+  outline: 1px solid currentColor;
+  outline-offset: 2px;
+  border-radius: 6px;
+  transform: rotate(-8deg);
+  letter-spacing: 0.02em;
+}
+
+@keyframes pop {
+  0% { transform: scale(0.85); opacity: 0; }
+  60% { transform: scale(1.06); opacity: 1; }
+  100% { transform: scale(1); }
+}
+@keyframes rise {
+  from { transform: translateY(6px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes steam {
+  0% { transform: translateY(0) scaleX(1); opacity: 0; }
+  30% { opacity: 0.7; }
+  100% { transform: translateY(-14px) scaleX(1.3); opacity: 0; }
+}
+@keyframes clink {
+  0%, 100% { transform: rotate(0); }
+  50% { transform: rotate(-10deg); }
+}
+@keyframes stamp-in {
+  0% { transform: rotate(-8deg) scale(1.8); opacity: 0; }
+  100% { transform: rotate(-8deg) scale(1); opacity: 1; }
+}
+.animate-pop { animation: pop 0.28s ease-out both; }
+.animate-rise { animation: rise 0.3s ease-out both; }
+.animate-stamp { animation: stamp-in 0.35s cubic-bezier(.2,.9,.3,1.3) both; }
+.steam path { animation: steam 2.4s ease-in-out infinite; transform-box: fill-box; }
+.steam path:nth-child(2) { animation-delay: 0.8s; }
+.steam path:nth-child(3) { animation-delay: 1.6s; }
+.clink-l { animation: clink 1.6s ease-in-out infinite; transform-origin: bottom right; }
+.clink-r { animation: clink 1.6s ease-in-out infinite reverse; transform-origin: bottom left; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
