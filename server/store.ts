@@ -5,8 +5,8 @@ import type { Activity, Claim, Group, Membership, Participant, Session, Transfer
 
 /**
  * File-backed store. Collections are kept in memory; every mutation schedules
- * an atomic write (tmp file + rename). Only server/services.ts touches this,
- * so swapping it for Prisma/Postgres is a one-layer change.
+ * an atomic write (tmp file + rename). Only server/api.ts and server/demo.ts
+ * touch this, so swapping it for Prisma/Postgres stays a server-only change.
  */
 export interface DB {
   secret: string;
@@ -23,29 +23,62 @@ export interface DB {
 const DATA_DIR = process.env.DATA_DIR ?? path.join(process.cwd(), "data");
 const FILE = path.join(DATA_DIR, "chai-maths.json");
 
+const empty = (): DB => ({
+  secret: randomBytes(32).toString("hex"),
+  users: [], groups: [], memberships: [], sessions: [], participants: [], claims: [], transfers: [], activity: [],
+});
+
 function load(): DB {
+  let text: string;
   try {
-    return JSON.parse(fs.readFileSync(FILE, "utf8")) as DB;
+    text = fs.readFileSync(FILE, "utf8");
   } catch {
-    return {
-      secret: randomBytes(32).toString("hex"),
-      users: [], groups: [], memberships: [], sessions: [], participants: [], claims: [], transfers: [], activity: [],
-    };
+    return empty(); // first run
+  }
+  try {
+    return { ...empty(), ...(JSON.parse(text) as Partial<DB>) };
+  } catch (e) {
+    // Never overwrite a file we couldn't read: keep it aside so nothing is lost.
+    const aside = `${FILE}.corrupt-${Date.now()}`;
+    fs.renameSync(FILE, aside);
+    console.error(`[store] ${FILE} was unreadable (${(e as Error).message}). Moved it to ${aside} and started fresh.`);
+    return empty();
   }
 }
 
 export const db: DB = load();
 let timer: NodeJS.Timeout | null = null;
 
-export function persist() {
+function writeNow() {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const tmp = `${FILE}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(db));
+  fs.renameSync(tmp, FILE); // atomic: readers see the old file or the new one, never half
+}
+
+/** Schedule a save. Batches bursts of changes; retries if the file is briefly locked (antivirus, indexer). */
+export function persist(attempt = 0) {
   if (timer) return;
   timer = setTimeout(() => {
     timer = null;
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    const tmp = `${FILE}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(db));
-    fs.renameSync(tmp, FILE);
-  }, 150);
+    try {
+      writeNow();
+    } catch (e) {
+      console.error(`[store] Couldn't save (${(e as Error).message}); retrying.`);
+      if (attempt < 20) persist(attempt + 1);
+    }
+  }, attempt ? 500 : 150);
+}
+
+// Don't lose the last few changes on Ctrl+C.
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.once(signal, () => {
+    try {
+      if (timer) writeNow();
+    } finally {
+      process.exit(0);
+    }
+  });
 }
 persist();
 

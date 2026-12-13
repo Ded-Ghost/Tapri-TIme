@@ -1,5 +1,5 @@
 "use client";
-import { Camera, Copy, Share2 } from "lucide-react";
+import { Camera, Share2 } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import QRCode from "qrcode";
@@ -8,6 +8,7 @@ import { AvatarStack, ChaiGlass, TapriBanner } from "@/components/art";
 import { Button, Card, Chip, ErrorNote, Input, Sheet, Spinner } from "@/components/ui";
 import { formatINR } from "@/lib/engine/money";
 import { api, useLive } from "@/lib/client/api";
+import { CopyButton } from "@/components/copy-button";
 import type { Receipt } from "@/lib/types";
 
 type GroupData = {
@@ -165,9 +166,9 @@ export default function GroupPage() {
           {qr && <img src={qr} alt="Invite QR code" className="mx-auto h-48 w-48 rounded-xl border border-line" />}
           <p className="break-all rounded-xl bg-paper p-2 font-mono text-xs">{link}</p>
           <div className="flex gap-2">
-            <Button variant="outline" className="flex-1" onClick={() => navigator.clipboard.writeText(link)}><Copy className="h-4 w-4" /> Copy</Button>
+            <CopyButton text={link} className="flex-1" />
             {typeof navigator !== "undefined" && "share" in navigator && (
-              <Button className="flex-1" onClick={() => navigator.share({ title: group.name, text: `Join ${group.name} on Chai Maths`, url: link })}><Share2 className="h-4 w-4" /> Share</Button>
+              <Button className="flex-1" onClick={() => navigator.share({ title: group.name, text: `Join ${group.name} on Chai Maths`, url: link }).catch(() => {})}><Share2 className="h-4 w-4" /> Share</Button>
             )}
           </div>
           <div className="space-y-1 text-left">

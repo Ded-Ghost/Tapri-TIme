@@ -565,17 +565,27 @@ async function readBody(req: IncomingMessage): Promise<unknown> {
   }
 }
 
+const originHost = (origin: string) => {
+  try {
+    return new URL(origin).host;
+  } catch {
+    return null; // "null" and other opaque origins
+  }
+};
+
 export async function handleApi(req: IncomingMessage, res: ServerResponse) {
   const url = new URL(req.url ?? "/", "http://x");
   const send = (status: number, data: unknown) => {
     res.statusCode = status;
+    // Tells the client to reconnect its live socket as the new identity.
+    if (String(res.getHeader("set-cookie") ?? "").includes("cm_uid=")) res.setHeader("x-identity-changed", "1");
     res.setHeader("content-type", "application/json");
     res.setHeader("cache-control", "no-store");
     res.end(JSON.stringify(data));
   };
   try {
     // CSRF guard: state-changing requests must come from our own origin.
-    if (req.method !== "GET" && req.headers.origin && new URL(req.headers.origin).host !== req.headers.host) fail(403, "Cross-site request blocked");
+    if (req.method !== "GET" && req.headers.origin && originHost(req.headers.origin) !== req.headers.host) fail(403, "Cross-site request blocked");
     for (const r of routes) {
       if (r.method !== req.method) continue;
       const m = r.pattern.exec(url.pathname);

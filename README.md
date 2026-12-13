@@ -36,18 +36,25 @@ Open **http://localhost:3000/demo** and tap **Load demo data**. That creates fiv
 - **For real, crumpled or handwritten bills:** add a free Gemini key from Google AI Studio as `GEMINI_API_KEY`. Tesseract will always be weaker on rough photos.
 
 ## Android app (APK)
-GitHub Actions builds an installable APK on every push to `main` that touches the app shell. You can also run **Actions → Android APK → Run workflow** by hand.
+<img src="docs/android-download-qr.png" alt="QR code: download the latest Chai Maths APK" width="160" align="right">
 
-1. **Get the APK.** Open the repo's **Releases** page and download `chai-maths-N.apk` from the latest "Chai Maths for Android" release. Every run also keeps a copy under **Actions → the run → Artifacts**.
-2. **Install it.** Open the file on the phone. Android asks once to allow installs from that app (Chrome, Files and so on).
-3. **Start the server** on a laptop with `npm run dev` or `npm start`. It prints a line like `Phones on the same Wi-Fi: http://192.168.1.5:3000`.
-4. **Connect.** Put the phone on the same Wi-Fi, open Chai Maths, and type that address. `192.168.1.5:3000` without `http://` works too. The app remembers the address. To switch servers later, use **Profile → Server → Change**.
+**Scan the QR with your phone's camera** to download the newest build. The link behind it is https://github.com/Ded-Ghost/Tapri-TIme/releases/latest/download/chai-maths.apk, and it always points at the latest release.
+
+1. **Install it.** Open the downloaded `chai-maths.apk`.
+   - If Android says installs from this source aren't allowed, tap **Settings**, turn on **Allow from this source**, and go back.
+   - Play Protect may warn about an unknown app, because this build isn't from the Play Store. Tap **More details → Install anyway**.
+2. **Start the server** on a laptop with `npm run dev` or `npm start`. It prints a line like `Phones on the same Wi-Fi: http://192.168.1.5:3000`.
+3. **Connect.** Put the phone on the same Wi-Fi, open Chai Maths, and type that address. `192.168.1.5:3000` without `http://` works too. The app remembers the address; to switch servers later, use **Profile → Server → Change**.
+
+GitHub Actions builds a new APK on every push to `main` that touches the app shell, and publishes it on the **Releases** page with the same QR. You can also start a build by hand from **Actions → Android APK → Run workflow**.
 
 How it works:
 - **The app is a thin shell.** It is a Capacitor WebView that opens your Chai Maths server full screen, so the APK never needs rebuilding when the web app changes.
+- **Payment links:** `upi://` links open GPay, PhonePe or Paytm. A small native hook in `ExternalLinksPlugin.java` hands every non-web link to Android.
 - **Building in the server address:** set a repository variable `CHAI_SERVER_URL` (Settings → Secrets and variables → Actions → Variables), or fill in **server_url** when running the workflow by hand. The app then skips the address screen on first launch.
 - **Updates install over the old app.** The workflow signs every build with the same debug key, which it keeps in the Actions cache. If that cache expires (after 7 days unused), the next APK gets a new key, and Android will ask you to uninstall the old app first.
 - **Login cookies over plain http** work because they are only marked `Secure` when the request came over https.
+- **Regenerating the QR:** run `node scripts/make-download-qr.mjs [owner/repo]`, for example after a fork.
 - **Sources:** `mobile/www/` holds the address screen, `capacitor.config.json` the shell settings, `android/` the generated project, and `.github/workflows/android.yml` the build.
 
 ## What's here

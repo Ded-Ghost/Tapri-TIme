@@ -36,7 +36,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      APK_NAME: chai-maths-${{ github.run_number }}.apk
+      # Same file name in every release, so
+      # https://github.com/<owner>/<repo>/releases/latest/download/chai-maths.apk
+      # (and the QR code in docs/) always fetches the newest build.
+      APK_NAME: chai-maths.apk
     steps:
       - uses: actions/checkout@v7
 
@@ -95,7 +98,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: chai-maths-apk
+          name: chai-maths-apk-${{ github.run_number }}
           path: ${{ env.APK_NAME }}
           if-no-files-found: error
 
@@ -104,11 +107,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SERVER_URL: ${{ inputs.server_url || vars.CHAI_SERVER_URL }}
         run: |
+          LATEST="https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/${APK_NAME}"
           cat > notes.md <<EOF
-          **Install on your phone:** open this page on the phone, tap **${APK_NAME}** below, then open the download and allow "Install unknown apps" for your browser if Android asks.
+          ### Install on an Android phone
+          1. **Download:** scan this QR with the phone's camera, or open this page on the phone and tap **${APK_NAME}** under Assets.
 
-          **First launch:** enter your Chai Maths server address. If the server runs on a laptop, connect the phone to the same Wi-Fi and use the address the laptop prints, e.g. \`http://192.168.1.5:3000\`.
-          ${SERVER_URL:+Pre-filled server: \`$SERVER_URL\`}
+             <img src="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/docs/android-download-qr.png" alt="QR code: download the latest Chai Maths APK" width="180">
+
+          2. **Install:** open the downloaded file. If Android says installs from this source aren't allowed, tap **Settings**, turn on **Allow from this source**, and go back.
+          3. **Play Protect:** it may warn about an unknown app, because this build is not from the Play Store. Tap **More details → Install anyway**.
+          4. **Connect:** start the server on the laptop (\`npm run dev\`), put the phone on the same Wi-Fi, and type the address the laptop prints, e.g. \`192.168.1.5:3000\`.
+          ${SERVER_URL:+
+          Pre-filled server: \`$SERVER_URL\`}
+
+          Newer builds install over this one; your data lives on the server, not in the app.
+          Permanent link to the newest APK: ${LATEST}
 
           Built from ${GITHUB_SHA::7}.
           EOF

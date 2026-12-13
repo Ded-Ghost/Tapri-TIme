@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import QRCode from "qrcode";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar, ClinkingGlasses, FoodIcon } from "@/components/art";
+import { CopyButton } from "@/components/copy-button";
 import { Button, Card, Chip, cn, ErrorNote, Input, Label, Sheet, Spinner, TopBar } from "@/components/ui";
 import type { BillAnalysis } from "@/lib/engine/bill";
 import { formatINR, paiseToDecimal, parseRupees } from "@/lib/engine/money";
@@ -68,7 +69,7 @@ function ShareBill({ code, title }: { code: string; title: string }) {
           <p className="text-sm text-muted">Anyone with this link joins <b>{title}</b> as a guest (not the group).</p>
           {qr && <img src={qr} alt="Bill QR code" className="mx-auto h-48 w-48 rounded-xl border border-line" />}
           <p className="break-all rounded-xl bg-paper p-2 font-mono text-xs">{link}</p>
-          <Button variant="outline" className="w-full" onClick={() => navigator.clipboard.writeText(link)}>Copy link</Button>
+          <CopyButton text={link} label="Copy link" className="w-full" />
         </div>
       </Sheet>
     </>
@@ -102,9 +103,26 @@ function DraftEditor({ v }: { v: View }) {
   const total = itemsTotal + r.charges.reduce((a, c) => a + c.amount, 0);
   const mismatch = r.printedTotal !== null && r.printedTotal !== total;
 
+  // Half-typed rows (no name yet) stay on screen but aren't sent to the server.
   const save = async (next = r) => {
-    await api(`/api/sessions/${v.session.id}/receipt`, { method: "PUT", body: next });
+    const clean = { ...next, items: next.items.filter((i) => i.name.trim()), charges: next.charges.filter((c) => c.label.trim()) };
+    await api(`/api/sessions/${v.session.id}/receipt`, { method: "PUT", body: clean });
   };
+  // Save as you type, so a refresh or a dropped connection doesn't lose a hand-typed bill.
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const firstRender = useRef(true);
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false;
+      return;
+    }
+    setSaveState("saving");
+    const t = window.setTimeout(() => {
+      save(r).then(() => setSaveState("saved"), () => setSaveState("error"));
+    }, 700);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [r]);
   const onFile = async (f: Blob | undefined) => {
     if (!f) return;
     setErr("");
@@ -113,10 +131,9 @@ function DraftEditor({ v }: { v: View }) {
     setScanMsg("Opening photo…");
     try {
       const res = await scanReceipt(v.session.id, f, v.geminiEnabled, (m, p) => setScanMsg(p !== undefined ? `${m} ${Math.round(p * 100)}%` : m));
-      setR(res.receipt);
+      setR(res.receipt); // autosave sends it
       setNote(res.note);
       setRawText(res.rawText);
-      await save(res.receipt);
     } catch (e) {
       setErr(`Couldn't read that photo: ${(e as Error).message}. You can type the items in instead.`);
     } finally {
@@ -223,6 +240,9 @@ function DraftEditor({ v }: { v: View }) {
         </div>
       </div>
 
+      <p className={cn("text-center text-xs", saveState === "error" ? "text-[#8a3517]" : "text-muted")}>
+        {saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved. Others see it once you share." : saveState === "error" ? "Couldn't save. Check the connection; your edits are still here." : "\u00a0"}
+      </p>
       <Button size="lg" busy={busy} disabled={!r.items.length || r.items.some((i) => !i.name.trim())} onClick={share}>
         <Share2 className="h-5 w-5" /> Share with {v.group.name}
       </Button>
@@ -310,7 +330,7 @@ function Claiming({ v, me, isHost }: { v: View; me: P | null; isHost: boolean })
               <span className="mt-1 max-w-16 truncate text-[11px] text-muted">{p.id === me?.id ? "You" : p.name}</span>
             </button>
           ))}
-          {isHost && <AddPerson sessionId={v.session.id} />}
+          {isHost && <AddPerson sessionId={v.session.id} onError={setErr} />}
         </div>
         {isHost && acting && acting.id !== me?.id && (
           <p className="rounded-xl bg-chai-wash px-3 py-2 text-center text-sm">Picking on behalf of <b>{acting.name}</b>. <button className="underline" onClick={() => setActingId(me?.id ?? null)}>Back to me</button></p>
@@ -409,7 +429,7 @@ function Claiming({ v, me, isHost }: { v: View; me: P | null; isHost: boolean })
             <div key={k} className={cn("rounded-lg px-2 py-1.5 text-xs", i.severity === "block" ? "bg-haldi text-haldi-ink" : "bg-chai-wash text-muted")}>
               ⚠ {i.message}
               {isHost && i.code === "item-unassigned" && i.itemId && (
-                <button className="ml-1 font-semibold underline" onClick={() => api(`/api/sessions/${v.session.id}/split-remaining`, { body: { itemId: i.itemId } })}>Split among everyone</button>
+                <button className="ml-1 font-semibold underline" onClick={() => api(`/api/sessions/${v.session.id}/split-remaining`, { body: { itemId: i.itemId } }).catch((e) => setErr((e as Error).message))}>Split among everyone</button>
               )}
               {isHost && i.code === "item-overclaimed" && i.itemId && <button className="ml-1 font-semibold underline" onClick={() => setDetail(i.itemId!)}>Fix</button>}
             </div>
@@ -425,7 +445,7 @@ function Claiming({ v, me, isHost }: { v: View; me: P | null; isHost: boolean })
       {acting && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-cream/95 p-3 backdrop-blur">
           <div className="mx-auto max-w-md">
-            <Button size="lg" variant={acting.done ? "leaf" : "brew"} onClick={() => api(`/api/sessions/${v.session.id}/done`, { body: { participantId: acting.id, done: !acting.done } })}>
+            <Button size="lg" variant={acting.done ? "leaf" : "brew"} onClick={() => api(`/api/sessions/${v.session.id}/done`, { body: { participantId: acting.id, done: !acting.done } }).catch((e) => setErr((e as Error).message))}>
               {acting.done ? <>✓ Confirmed · {formatINR(myBreakdown?.total ?? 0)} (tap to edit)</> : <>Confirm {acting.id === me?.id ? "My" : `${acting.name}'s`} Share • {formatINR(myBreakdown?.total ?? 0)}</>}
             </Button>
           </div>
@@ -438,7 +458,7 @@ function Claiming({ v, me, isHost }: { v: View; me: P | null; isHost: boolean })
   );
 }
 
-function AddPerson({ sessionId }: { sessionId: string }) {
+function AddPerson({ sessionId, onError }: { sessionId: string; onError: (msg: string) => void }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   return (
@@ -448,7 +468,7 @@ function AddPerson({ sessionId }: { sessionId: string }) {
         <span className="mt-1 text-[11px] text-muted">Add</span>
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title="Add someone without a phone">
-        <form className="space-y-3" onSubmit={async (e) => { e.preventDefault(); await api(`/api/sessions/${sessionId}/participants`, { body: { name } }); setName(""); setOpen(false); }}>
+        <form className="space-y-3" onSubmit={async (e) => { e.preventDefault(); try { await api(`/api/sessions/${sessionId}/participants`, { body: { name } }); setName(""); } catch (err) { onError((err as Error).message); } setOpen(false); }}>
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" required maxLength={40} />
           <p className="text-xs text-muted">You'll pick items for them by tapping their face.</p>
           <Button size="lg" type="submit">Add</Button>
@@ -591,7 +611,7 @@ function Assistant({ v, participantId, onApplied }: { v: View; participantId: st
               <p>{c.question}</p>
               <div className="mt-1 flex flex-wrap gap-1">
                 {c.candidateItemIds.map((id) => (
-                  <button key={id} className="rounded-full border border-haldi-ink/30 bg-paper px-2 py-0.5 text-xs" onClick={() => api(`/api/sessions/${v.session.id}/claims`, { method: "PUT", body: { participantId, itemId: id, mode: "units", value: 100 } })}>+1 {items.get(id)?.name}</button>
+                  <button key={id} className="rounded-full border border-haldi-ink/30 bg-paper px-2 py-0.5 text-xs" onClick={() => api(`/api/sessions/${v.session.id}/claims`, { method: "PUT", body: { participantId, itemId: id, mode: "units", value: 100 } }).catch((e) => onApplied((e as Error).message))}>+1 {items.get(id)?.name}</button>
                 ))}
               </div>
             </div>

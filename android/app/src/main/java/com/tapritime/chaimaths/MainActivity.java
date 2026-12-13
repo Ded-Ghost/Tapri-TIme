@@ -11,6 +11,8 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // Must be registered before super.onCreate, which builds the bridge.
+        registerPlugin(ExternalLinksPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
 
