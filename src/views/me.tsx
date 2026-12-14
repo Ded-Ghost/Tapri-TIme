@@ -22,7 +22,7 @@ export default function MeView() {
       <main className="mx-auto max-w-md space-y-4 p-4">
         {me === undefined ? <Spinner /> : <Card><ProfileForm user={me} onSaved={() => router.push(to.home)} cta="Save" /></Card>}
         <ServerCard />
-        <Link href={to.demo} className="block text-center text-sm text-brew underline">Try the demo gang</Link>
+        <Link href={to.demo} className="block text-center text-sm text-brew underline">Try the demo with sample bills</Link>
         <Signature />
       </main>
     </>

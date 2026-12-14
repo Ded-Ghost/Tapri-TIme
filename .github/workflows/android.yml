@@ -127,7 +127,7 @@ jobs:
 
           2. **Install:** open the downloaded file. If Android says installs from this source aren't allowed, tap **Settings**, turn on **Allow from this source**, and go back.
           3. **Play Protect:** it may warn about an unknown app, because this build is not from the Play Store. Tap **More details → Install anyway**.
-          4. **Open Chai Maths:** tap **Try it with a demo gang**, or start with your name. Everything runs on your phone: no account, no server.
+          4. **Open Chai Maths:** start with your name, or tap **Try the demo** to look around with sample bills. Everything runs on your phone: no account, no server.
 
           Version 1.0.${{ github.run_number }}. Newer builds install over this one.
           Permanent link to the newest APK: ${LATEST}

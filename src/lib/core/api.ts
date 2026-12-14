@@ -8,7 +8,7 @@ import { interpretWithRules } from "../interpret/rules";
 import type { InterpretItem, InterpretResult } from "../interpret/types";
 import type { Participant, Receipt, Session, User } from "../types";
 import { type DB, newCode, newId, now } from "./db";
-import { demoUsers, seedDemo } from "./demo";
+import { demoUsers, seedDemo, wipe } from "./demo";
 
 export class HttpError extends Error {
   constructor(public status: number, message: string, public details?: unknown) {
@@ -605,6 +605,19 @@ export function createCore(deps: CoreDeps) {
     out.setUser = prev.id;
     out.setPrev = null;
     return { user: prev };
+  }, { public: true });
+
+  // Leave the demo: back to this device's own profile (or the welcome screen).
+  // On a phone the demo data is cleared too; on a server other people may still be using it.
+  route("POST", "/api/demo/exit", ({ prevUserId, out }) => {
+    const prev = userById(prevUserId);
+    out.setUser = prev ? prev.id : null;
+    out.setPrev = null;
+    if (deps.mode === "device") {
+      wipe(db);
+      persist();
+    }
+    return { user: prev ?? null };
   }, { public: true });
 
   route("POST", "/api/demo/logout", ({ out }) => {

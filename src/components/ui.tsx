@@ -55,7 +55,7 @@ export function Chip({ children, className, tone = "cream" }: { children: React.
 
 export function TopBar({ title, back, right }: { title: string; back?: string; right?: React.ReactNode }) {
   return (
-    <header className="sticky top-0 z-30 border-b border-line/70 bg-cream/90 backdrop-blur">
+    <header className="sticky top-[var(--demo-bar,0px)] z-30 border-b border-line/70 bg-cream/90 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-5xl items-center gap-2 px-3">
         {back ? (
           <Link href={back} className="grid h-9 w-9 place-items-center rounded-full text-brew hover:bg-chai-wash" aria-label="Back">

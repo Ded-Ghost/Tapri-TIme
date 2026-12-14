@@ -1,5 +1,5 @@
 "use client";
-import { ChevronRight, Plus, Sparkles, UserRound, WifiOff } from "lucide-react";
+import { ChevronRight, Plus, UserRound, WifiOff } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -17,7 +17,6 @@ type GroupRow = { id: string; name: string; emoji: string; members: { userId: st
 export default function HomeView() {
   const router = useRouter();
   const lostServer = useSearchParams().has("offline");
-  const [demoBusy, setDemoBusy] = useState(false);
   const [me, setMe] = useState<User | null | undefined>(undefined);
   const [demoEnabled, setDemoEnabled] = useState(false);
   const [groups, setGroups] = useState<GroupRow[] | null>(null);
@@ -37,23 +36,6 @@ export default function HomeView() {
 
   if (me === undefined) return <Spinner label="Brewing…" />;
 
-  // One tap into a full example: five friends, a live bill, payments in progress.
-  const tryDemo = async () => {
-    setDemoBusy(true);
-    setErr("");
-    try {
-      const { users } = await api<{ users: { id: string; name: string }[] }>("/api/demo/seed", { method: "POST" });
-      await api(`/api/demo/login/${users.find((u) => u.name === "Sid")!.id}`, { method: "POST" });
-      const { groups } = await api<{ groups: GroupRow[] }>("/api/groups");
-      const gang = groups.find((g) => g.name === "College Chai Gang");
-      router.push(gang ? to.group(gang.id) : to.home);
-      if (!gang) window.location.reload();
-    } catch (e) {
-      setErr((e as Error).message);
-      setDemoBusy(false);
-    }
-  };
-
   const offlineNote = lostServer && (
     <p className="mx-4 mt-4 flex items-start gap-2 rounded-xl border border-haldi-ink/20 bg-haldi px-3 py-2 text-sm text-haldi-ink">
       <WifiOff className="mt-0.5 h-4 w-4 shrink-0" /> Lost the connection to the server, so you're back on this phone. Reconnect from your profile.
@@ -65,22 +47,15 @@ export default function HomeView() {
       <main className="mx-auto max-w-md pb-10 sm:pt-6">
         <TapriBanner subtitle="Split the tapri bill in 30 seconds. No mental maths." />
         {offlineNote}
-        {DEVICE_MODE && (
-          <Card className="mx-4 mt-6 animate-rise space-y-3 text-center">
-            <p className="font-hand text-2xl leading-tight text-brew">Scan one bill. Everyone picks what they had. Settle over UPI.</p>
-            <Button size="lg" busy={demoBusy} onClick={tryDemo}><Sparkles className="h-5 w-5" /> Try it with a demo gang</Button>
-            <p className="text-xs text-muted">Five friends and real-looking bills at every stage. Nothing to set up, no real money.</p>
-          </Card>
-        )}
-        <Card className="mx-4 mt-4 animate-rise">
-          <h2 className="mb-1 text-xl font-bold">{DEVICE_MODE ? "Or start with your name" : "Namaste! Who's this?"}</h2>
+        <Card className="mx-4 mt-6 animate-rise">
+          <h2 className="mb-1 text-xl font-bold">{DEVICE_MODE ? "Start with your name" : "Namaste! Who's this?"}</h2>
           <p className="mb-4 text-sm text-muted">{DEVICE_MODE ? "No signup, no account. Everything stays on this phone." : "No signup. Your name and UPI ID stay on this device's profile."}</p>
           <ProfileForm user={null} onSaved={setMe} />
         </Card>
-        <div className="mx-4 mt-2"><ErrorNote>{err}</ErrorNote></div>
-        {!DEVICE_MODE && (
-          <Link href={to.demo} className="mx-4 mt-3 block rounded-2xl border border-dashed border-line p-3 text-center text-sm text-brew">
-            Just looking? <b>Try the demo gang →</b>
+        {demoEnabled && (
+          <Link href={to.demo} className="mx-4 mt-4 flex items-center justify-between gap-2 rounded-2xl border border-dashed border-line p-3 text-sm text-brew">
+            <span>Just looking around?</span>
+            <b className="flex items-center gap-1">Try the demo <ChevronRight className="h-4 w-4" /></b>
           </Link>
         )}
         <Signature />
@@ -104,12 +79,6 @@ export default function HomeView() {
             <UserRound className="h-4 w-4 text-brew" />
           </Link>
         </div>
-        {me.demo && (
-          <Link href={to.demo} className="flex items-center justify-between rounded-xl border border-chai/30 bg-chai-wash px-3 py-2 text-sm">
-            <span>Demo mode: you're <b>{me.name}</b></span>
-            <span className="font-semibold text-chai underline">Switch person</span>
-          </Link>
-        )}
 
         {groups === null ? (
           <Spinner />
@@ -176,7 +145,7 @@ export default function HomeView() {
           <div className="mt-2"><ErrorNote>{err}</ErrorNote></div>
         </Card>
         {demoEnabled && !me.demo && (
-          <Link href={to.demo} className="block text-center text-sm text-brew underline">Show the app with demo data</Link>
+          <Link href={to.demo} className="block text-center text-sm text-brew underline">Try the demo with sample bills</Link>
         )}
       </div>
       <Signature />

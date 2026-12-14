@@ -14,9 +14,13 @@ type Friend = (typeof FRIENDS)[number];
 
 const ago = (days: number, hours = 0) => new Date(Date.now() - days * 86_400_000 - hours * 3_600_000).toISOString();
 
-function wipe(db: DB) {
+/** Removes the demo people and their groups, including gangs someone created while being a demo person. */
+export function wipe(db: DB) {
   const users = new Set(db.users.filter((u) => u.demo).map((u) => u.id));
-  const groups = new Set(db.groups.filter((g) => g.demo).map((g) => g.id));
+  // A gang belongs to someone real if a real person (not demo, not a friend added by name) is in it.
+  const notReal = new Set(db.users.filter((u) => u.demo || u.offline).map((u) => u.id));
+  const realMember = new Set(db.memberships.filter((m) => !notReal.has(m.userId)).map((m) => m.groupId));
+  const groups = new Set(db.groups.filter((g) => g.demo || !realMember.has(g.id)).map((g) => g.id));
   const sessions = new Set(db.sessions.filter((s) => groups.has(s.groupId)).map((s) => s.id));
   const parts = new Set(db.participants.filter((p) => sessions.has(p.sessionId)).map((p) => p.id));
   db.claims = db.claims.filter((c) => !parts.has(c.participantId));

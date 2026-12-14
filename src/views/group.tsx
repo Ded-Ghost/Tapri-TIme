@@ -1,5 +1,5 @@
 "use client";
-import { Camera, Share2, UserPlus } from "lucide-react";
+import { ReceiptText, Share2, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
@@ -131,7 +131,8 @@ export default function GroupView({ groupId }: { groupId: string }) {
         {(!active || active.status === "settling") && (
           <form onSubmit={startBill} className="space-y-2">
             <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Where are you? e.g. Chai & Bun Maska at Raju Tapri" maxLength={60} />
-            <Button size="lg" busy={busy} type="submit"><Camera className="h-5 w-5" /> Scan &amp; Add Receipt</Button>
+            <Button size="lg" busy={busy} type="submit"><ReceiptText className="h-5 w-5" /> Start the bill</Button>
+            <p className="text-center text-xs text-muted">Next: scan it, upload a photo, or type the items in yourself.</p>
             <ErrorNote>{err}</ErrorNote>
           </form>
         )}

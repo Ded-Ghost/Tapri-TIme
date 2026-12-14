@@ -1,5 +1,5 @@
 "use client";
-import { Camera, Check, ImageUp, Link2, Mic, Minus, Plus, Share2, Sparkles, Trash2, UserPlus, Users } from "lucide-react";
+import { Camera, Check, ImageUp, Keyboard, Link2, Mic, Minus, Plus, Share2, Sparkles, Trash2, UserPlus, Users } from "lucide-react";
 import Link from "next/link";
 import QRCode from "qrcode";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -97,6 +97,19 @@ function DraftEditor({ v }: { v: View }) {
   const [err, setErr] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
+  // After "Add item" or "Type it in", put the cursor in the new row's name box.
+  const paperRef = useRef<HTMLDivElement>(null);
+  const focusNewItem = useRef(false);
+  useEffect(() => {
+    if (!focusNewItem.current) return;
+    focusNewItem.current = false;
+    const names = paperRef.current?.querySelectorAll<HTMLInputElement>("input[data-item-name]");
+    names?.[names.length - 1]?.focus();
+  }, [r.items.length]);
+  const addItem = () => {
+    focusNewItem.current = true;
+    setR((cur) => ({ ...cur, items: [...cur.items, { id: rid(), name: "", quantity: 1, lineTotal: 0 }] }));
+  };
 
   const itemsTotal = r.items.reduce((a, i) => a + i.lineTotal, 0);
   const total = itemsTotal + r.charges.reduce((a, c) => a + c.amount, 0);
@@ -160,7 +173,7 @@ function DraftEditor({ v }: { v: View }) {
       <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ""; }} />
       <div className="grid grid-cols-[1fr_auto] gap-2">
         <Button size="lg" className="whitespace-nowrap" onClick={() => cameraRef.current?.click()} busy={!!scanMsg}>
-          <Camera className="h-5 w-5" /> {r.items.length ? "Scan again" : "Scan Receipt"}
+          <Camera className="h-5 w-5" /> {rawText ? "Scan again" : "Scan Receipt"}
         </Button>
         <Button size="lg" variant="outline" className="whitespace-nowrap px-4" onClick={() => fileRef.current?.click()} disabled={!!scanMsg} aria-label="Upload a photo of the bill">
           <ImageUp className="h-5 w-5" /> Upload
@@ -173,6 +186,11 @@ function DraftEditor({ v }: { v: View }) {
             ? "Read right here on your phone. The first scan downloads the text reader, so it needs internet once. Flat, bright photos read best."
             : "Scanning on this device with Tesseract. Add a GEMINI_API_KEY on the server for sharper reading."}
         </p>
+      )}
+      {!r.items.length && !scanMsg && (
+        <Button variant="outline" className="w-full" onClick={addItem}>
+          <Keyboard className="h-4 w-4" /> No photo? Type the items in
+        </Button>
       )}
       {!r.items.length && !scanMsg && (
         <div className="rounded-2xl border border-dashed border-line p-3">
@@ -201,20 +219,20 @@ function DraftEditor({ v }: { v: View }) {
       )}
       <ErrorNote>{err}</ErrorNote>
 
-      <div className="receipt-paper space-y-3 px-4 py-7">
+      <div ref={paperRef} className="receipt-paper space-y-3 px-4 py-7">
         <Input value={r.merchant} onChange={(e) => setR({ ...r, merchant: e.target.value })} placeholder="Shop name (Raju Tapri)" className="text-center font-hand text-xl" />
         <div className="grid grid-cols-[1fr_3.2rem_5.5rem_2rem] gap-1.5 text-[11px] font-semibold uppercase text-muted">
           <span>Item</span><span className="text-center">Qty</span><span className="text-right">Amount ₹</span><span />
         </div>
         {r.items.map((i) => (
           <div key={i.id} className="animate-rise grid grid-cols-[1fr_3.2rem_5.5rem_2rem] items-center gap-1.5">
-            <Input value={i.name} onChange={(e) => setItem(i.id, { name: e.target.value })} className="h-9 px-2 text-sm" />
+            <Input data-item-name value={i.name} onChange={(e) => setItem(i.id, { name: e.target.value })} placeholder="Item" aria-label="Item name" className="h-9 px-2 text-sm" />
             <Input type="number" min={1} value={i.quantity} onChange={(e) => setItem(i.id, { quantity: Math.max(1, Math.floor(Number(e.target.value) || 1)) })} className="h-9 px-1 text-center text-sm" />
             <MoneyInput value={i.lineTotal} onChange={(p) => setItem(i.id, { lineTotal: Math.max(0, p) })} />
             <button className="grid h-9 place-items-center text-muted hover:text-[#8a3517]" onClick={() => setR({ ...r, items: r.items.filter((x) => x.id !== i.id) })} aria-label={`Remove ${i.name}`}><Trash2 className="h-4 w-4" /></button>
           </div>
         ))}
-        <Button variant="soft" size="sm" onClick={() => setR({ ...r, items: [...r.items, { id: rid(), name: "", quantity: 1, lineTotal: 0 }] })}><Plus className="h-4 w-4" /> Add item</Button>
+        <Button variant="soft" size="sm" onClick={addItem}><Plus className="h-4 w-4" /> Add item</Button>
 
         <div className="border-t border-dashed border-line pt-3" />
         {r.charges.map((c) => (

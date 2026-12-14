@@ -4,7 +4,7 @@ One person scans the bill, everyone taps what they had, the app does the maths, 
 
 Designed and built by **Sid**.
 
-- **Android app:** works on its own, with no account and no server. Scan a bill, add the friends you ate with, pick who had what, and settle with UPI QR codes. A one-tap demo gang shows every stage.
+- **Android app:** works on its own, with no account and no server. Scan a bill, add the friends you ate with, pick who had what, and settle with UPI QR codes. A separate demo, with a sample gang and bills at every stage, is one tap away and easy to leave.
 - **Live mode (optional):** run the server on a laptop, and each friend picks on their own phone in real time.
 
 ## Run it
@@ -18,7 +18,7 @@ npm run build:app            # the Android app's web build (out/), synced into a
 Copy `.env.example` to `.env` to add a Gemini key (optional). Without one, receipts are read on the device with Tesseract and orders are matched by rules.
 
 ## Demo data (for showing the app)
-Open **http://localhost:3000/?page=demo** (or, in the Android app, tap **Try it with a demo gang**) and tap **Load demo data**. That creates five friends (Sid, Rahul, Aman, Priya, Neha) in two groups, with a bill at every stage:
+Open **http://localhost:3000/?page=demo** (or, in the Android app, tap **Try the demo** on the first screen) and tap **Start the demo**. That creates five friends (Sid, Rahul, Aman, Priya, Neha) in two groups, with a bill at every stage:
 
 | Bill | Stage | What to show |
 |---|---|---|
@@ -26,7 +26,8 @@ Open **http://localhost:3000/?page=demo** (or, in the Android app, tap **Try it 
 | Maggi night at the hostel canteen (₹750) | Settling | As **Sid**, pay Neha with the UPI sheet and mark it sent. As **Neha**, confirm Aman's and Sid's payments. The bill settles itself |
 | Sunday momos, Cutting chai, Late night parathas | Settled | History, insights, two people paying one bill |
 
-- **Switching people:** use **Be Sid**, **Be Neha** and so on. If you had your own profile, **Switch back** restores it.
+- **Switching people:** tap **Switch** in the demo bar, then **Be Sid**, **Be Neha** and so on.
+- **Leaving:** tap **Exit demo** in the bar at the top of any screen. It takes you back to your own profile (or the welcome screen), and on a phone it clears the demo data.
 - **Live sync:** open two browsers (one incognito) as different friends to watch claims update in real time.
 - **Starting over:** **Reset demo data** rebuilds everything. It only touches demo data.
 - **Fake UPI IDs:** demo UPI IDs end in `@chaidemo`, so UPI apps refuse them and no money can move.
@@ -49,7 +50,7 @@ Open **http://localhost:3000/?page=demo** (or, in the Android app, tap **Try it 
 1. **Install it.** Open the downloaded `chai-maths.apk`.
    - If Android says installs from this source aren't allowed, tap **Settings**, turn on **Allow from this source**, and go back.
    - Play Protect may warn about an unknown app, because this build isn't from the Play Store. Tap **More details → Install anyway**.
-2. **Open Chai Maths.** Tap **Try it with a demo gang**, or start with your name. Everything runs on the phone.
+2. **Open Chai Maths.** Start with your name, or tap **Try the demo** to look around first. Everything runs on the phone.
 
 What works on the phone alone:
 - **Scanning:** the bill is read on the phone. The first scan downloads the text reader, so it needs internet once.

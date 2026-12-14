@@ -1,6 +1,7 @@
 "use client";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect } from "react";
+import { DemoBar } from "@/components/demo-bar";
 import { signConsole } from "@/components/signature";
 import { Spinner } from "@/components/ui";
 import BillView from "@/views/bill";
@@ -23,6 +24,16 @@ export default function App() {
 
 function Screen() {
   const q = useSearchParams();
+  // Keyed by the address, so it notices when someone switches demo person or leaves the demo.
+  return (
+    <>
+      <DemoBar key={q.toString()} />
+      <View q={q} />
+    </>
+  );
+}
+
+function View({ q }: { q: URLSearchParams }) {
   const bill = q.get("bill");
   const group = q.get("group");
   const join = q.get("join");
