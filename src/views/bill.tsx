@@ -1,5 +1,5 @@
 "use client";
-import { Camera, Check, ImageUp, Keyboard, Link2, Mic, Minus, Plus, Share2, Sparkles, Trash2, UserPlus, Users } from "lucide-react";
+import { Camera, Check, ImageUp, Keyboard, Link2, Mic, Minus, Plus, Send, Share2, Sparkles, Trash2, UserPlus, Users } from "lucide-react";
 import Link from "next/link";
 import QRCode from "qrcode";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -12,8 +12,10 @@ import { formatUnits } from "@/lib/engine/quantity";
 import { api, ApiError, DEVICE_MODE, useLive } from "@/lib/client/api";
 import { to } from "@/lib/client/routes";
 import { errorText } from "@/lib/client/image";
+import { shareText } from "@/lib/client/share";
 import { SAMPLE_BILLS, scanReceipt } from "@/lib/client/scan";
 import type { InterpretResult } from "@/lib/interpret/types";
+import { shareMessage } from "@/lib/shareText";
 import type { Charge, Claim, Participant, Receipt, ReceiptItem, Session, Transfer, User } from "@/lib/types";
 
 type P = Participant & { upiId: string | null };
@@ -689,6 +691,7 @@ function Settlement({ v, me, mine, isHost }: { v: View; me: User; mine: P | null
   const settled = v.session.status === "settled";
   const [err, setErr] = useState("");
   const [open, setOpen] = useState<{ id: string; mode: "pay" | "collect" } | null>(null);
+  const [sendTo, setSendTo] = useState<string | null>(null);
   const act = (id: string, action: string) => api(`/api/transfers/${id}/${action}`, { method: "POST" }).catch((e) => setErr((e as Error).message));
   const myDebt = v.transfers.find((t) => t.fromParticipantId === mine?.id && t.status === "pending");
 
@@ -730,20 +733,25 @@ function Settlement({ v, me, mine, isHost }: { v: View; me: User; mine: P | null
           const canSend = meFrom || (isHost && from.kind === "offline");
           const canReceive = to.userId === me.id || (isHost && to.kind === "offline");
           return (
-            <Card key={t.id} className="animate-rise flex items-center gap-3 py-3">
-              <Avatar seed={from.userId ?? from.id} name={from.name} size={32} />
-              <p className="min-w-0 flex-1 text-sm">
-                <b>{meFrom ? "You" : from.name}</b> owe{meFrom ? "" : "s"} <b>{to.userId === me.id ? "you" : to.name}</b> — {formatINR(t.amount)}
-                <br />
-                <span className={cn("text-xs", t.status === "confirmed" ? "text-leaf" : t.status === "sent" ? "text-chai" : "text-muted")}>
-                  {t.status === "confirmed" ? "✓ Received" : t.status === "sent" ? `Marked sent — waiting for ${to.name} to confirm` : "Not paid yet"}
-                </span>
-              </p>
-              {canSend && !canReceive && t.status === "pending" && <Button size="sm" variant="outline" onClick={() => setOpen({ id: t.id, mode: "pay" })}>Pay</Button>}
-              {canSend && !canReceive && t.status === "sent" && <Button size="sm" variant="ghost" onClick={() => act(t.id, "undo")}>Undo</Button>}
-              {canReceive && !meFrom && t.status === "pending" && <Button size="sm" variant="outline" onClick={() => setOpen({ id: t.id, mode: "collect" })}>Collect</Button>}
-              {canReceive && t.status !== "confirmed" && <Button size="sm" variant="leaf" onClick={() => act(t.id, "confirm")}>Got it</Button>}
-              {canReceive && t.status === "confirmed" && <Button size="sm" variant="ghost" onClick={() => act(t.id, "unconfirm")} title="Tapped Got it by mistake?">Undo</Button>}
+            <Card key={t.id} className="animate-rise py-3">
+              <div className="flex items-center gap-3">
+                <Avatar seed={from.userId ?? from.id} name={from.name} size={32} />
+                <p className="min-w-0 flex-1 text-sm">
+                  <b>{meFrom ? "You" : from.name}</b> owe{meFrom ? "" : "s"} <b>{to.userId === me.id ? "you" : to.name}</b> — {formatINR(t.amount)}
+                  <br />
+                  <span className={cn("text-xs", t.status === "confirmed" ? "text-leaf" : t.status === "sent" ? "text-chai" : "text-muted")}>
+                    {t.status === "confirmed" ? "✓ Received" : t.status === "sent" ? `Marked sent — waiting for ${to.name} to confirm` : "Not paid yet"}
+                  </span>
+                </p>
+              </div>
+              <div className="mt-2 flex flex-wrap justify-end gap-2 empty:hidden">
+                {!meFrom && (canReceive || isHost) && t.status === "pending" && <Button size="sm" variant="outline" onClick={() => setSendTo(from.id)} aria-label={`Send ${from.name} their share`}><Send className="h-3.5 w-3.5" /> Send</Button>}
+                {canSend && !canReceive && t.status === "pending" && <Button size="sm" variant="outline" onClick={() => setOpen({ id: t.id, mode: "pay" })}>Pay</Button>}
+                {canSend && !canReceive && t.status === "sent" && <Button size="sm" variant="ghost" onClick={() => act(t.id, "undo")}>Undo</Button>}
+                {canReceive && !meFrom && t.status === "pending" && <Button size="sm" variant="outline" onClick={() => setOpen({ id: t.id, mode: "collect" })}>Collect</Button>}
+                {canReceive && t.status !== "confirmed" && <Button size="sm" variant="leaf" onClick={() => act(t.id, "confirm")}>Got it</Button>}
+                {canReceive && t.status === "confirmed" && <Button size="sm" variant="ghost" onClick={() => act(t.id, "unconfirm")} title="Tapped Got it by mistake?">Undo</Button>}
+              </div>
             </Card>
           );
         })}
@@ -789,7 +797,41 @@ function Settlement({ v, me, mine, isHost }: { v: View; me: User; mine: P | null
         onSent={(id) => act(id, "sent")}
         onReceived={(id) => act(id, "confirm")}
       />
+      {sendTo && <SendSheet debtorId={sendTo} v={v} onClose={() => setSendTo(null)} />}
     </div>
+  );
+}
+
+/** A friend's share as a WhatsApp/SMS message, so they get their amount on their own phone without the app. */
+function SendSheet({ debtorId, v, onClose }: { debtorId: string; v: View; onClose: () => void }) {
+  const [note, setNote] = useState("");
+  const st = v.session.settlement!;
+  const from = v.participants.find((p) => p.id === debtorId);
+  if (!from) return null;
+  const text = shareMessage({
+    name: from.name,
+    billTitle: v.session.title,
+    breakdown: st.breakdown.find((b) => b.participantId === from.id),
+    paid: st.balances.find((b) => b.participantId === from.id)?.paid ?? 0,
+    pay: v.transfers
+      .filter((t) => t.fromParticipantId === from.id && t.status === "pending")
+      .map((t) => {
+        const to = v.participants.find((p) => p.id === t.toParticipantId);
+        return { name: to?.name ?? "them", upiId: to?.upiId ?? null, amount: t.amount };
+      }),
+  });
+  const send = async () => {
+    const r = await shareText(text, `Send ${from.name} their share`);
+    setNote(r === "copied" ? `Copied. Paste it in your chat with ${from.name}.` : r === "failed" ? "Couldn't open sharing here. Use Copy message instead." : "");
+  };
+  return (
+    <Sheet open onClose={onClose} title={`Send ${from.name} their share`}>
+      <p className="text-sm text-muted">Goes out from your phone on WhatsApp or SMS. {from.name} doesn't need the app.</p>
+      <p className="mt-3 max-h-72 overflow-y-auto whitespace-pre-wrap rounded-xl border border-line bg-paper p-3 text-sm leading-relaxed">{text}</p>
+      <Button size="lg" className="mt-4" onClick={send}><Send className="h-4 w-4" /> Send on WhatsApp, SMS…</Button>
+      <CopyButton text={text} label="Copy message" failed="Long-press the message to copy" className="mt-2 w-full" />
+      {note && <p role="status" className="mt-2 text-center text-xs text-muted">{note}</p>}
+    </Sheet>
   );
 }
 

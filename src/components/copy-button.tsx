@@ -34,7 +34,7 @@ export async function copyText(text: string): Promise<boolean> {
   return ok;
 }
 
-export function CopyButton({ text, label = "Copy", className }: { text: string; label?: string; className?: string }) {
+export function CopyButton({ text, label = "Copy", failed = "Long-press the link to copy", className }: { text: string; label?: string; failed?: string; className?: string }) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   return (
     <Button
@@ -46,7 +46,7 @@ export function CopyButton({ text, label = "Copy", className }: { text: string; 
       }}
     >
       {state === "copied" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-      {state === "copied" ? "Copied" : state === "failed" ? "Long-press the link to copy" : label}
+      {state === "copied" ? "Copied" : state === "failed" ? failed : label}
     </Button>
   );
 }
