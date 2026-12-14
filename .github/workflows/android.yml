@@ -70,10 +70,24 @@ jobs:
         if: env.HAS_RELEASE_KEY == 'true'
         env:
           KEY_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           mkdir -p "$RUNNER_TEMP/signing"
-          printf '%s' "$KEY_B64" | base64 -d > "$RUNNER_TEMP/signing/release.p12"
-          echo "CHAI_KEYSTORE=$RUNNER_TEMP/signing/release.p12" >> "$GITHUB_ENV"
+          key="$RUNNER_TEMP/signing/release.p12"
+          # Pasting into GitHub can add spaces or line breaks; base64 doesn't need them.
+          if ! printf '%s' "$KEY_B64" | tr -d ' \t\r\n' | base64 -d > "$key" 2>/dev/null; then
+            echo "::error title=Signing key::The secret ANDROID_KEYSTORE_BASE64 isn't valid base64 (it has ${#KEY_B64} characters). Paste the whole of ANDROID_KEYSTORE_BASE64.txt into it again."
+            exit 1
+          fi
+          if [ -z "$KEY_PASSWORD" ]; then
+            echo "::error title=Signing key::The secret ANDROID_KEYSTORE_PASSWORD is empty."
+            exit 1
+          fi
+          if ! keytool -list -keystore "$key" -storetype PKCS12 -storepass:env KEY_PASSWORD > /dev/null 2>&1; then
+            echo "::error title=Signing key::The key unpacked, but ANDROID_KEYSTORE_PASSWORD doesn't open it (the password secret has ${#KEY_PASSWORD} characters). Paste the contents of ANDROID_KEYSTORE_PASSWORD.txt into it again."
+            exit 1
+          fi
+          echo "CHAI_KEYSTORE=$key" >> "$GITHUB_ENV"
 
       - name: Restore the fallback key
         if: env.HAS_RELEASE_KEY != 'true'
