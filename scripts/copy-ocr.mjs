@@ -1,12 +1,17 @@
-// Puts the receipt reader (Tesseract worker + engine) next to the English model in public/ocr,
-// so scanning works offline and never depends on a CDN. Runs after `npm install` and before builds.
-// The engine files come from node_modules, so they always match the installed tesseract.js.
+// Puts the receipt reader in public/ocr so scanning works offline and never depends on a CDN:
+// the Tesseract worker and engines (from node_modules, so they match the installed tesseract.js)
+// and the English model, unpacked from scripts/ocr/eng.traineddata.gz.
+// The model is shipped unpacked on purpose: Android's build tool silently strips ".gz" from
+// assets, so a .gz file would end up under a different name inside the APK.
+// Runs after `npm install` and before builds.
 import fs from "node:fs";
 import path from "node:path";
+import zlib from "node:zlib";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const out = path.join(process.cwd(), "public", "ocr");
+fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 
 const files = [
@@ -16,8 +21,6 @@ const files = [
 ];
 for (const f of files) fs.copyFileSync(f, path.join(out, path.basename(f)));
 
-if (!fs.existsSync(path.join(out, "eng.traineddata.gz"))) {
-  console.error("public/ocr/eng.traineddata.gz is missing: receipt scanning won't work.");
-  process.exit(1);
-}
+const model = path.join(process.cwd(), "scripts", "ocr", "eng.traineddata.gz");
+fs.writeFileSync(path.join(out, "eng.traineddata"), zlib.gunzipSync(fs.readFileSync(model)));
 console.log(`Receipt reader ready in public/ocr (${files.length + 1} files).`);

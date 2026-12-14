@@ -50,17 +50,25 @@ export async function scanReceipt(sessionId: string, file: Blob, useGemini: bool
   // The reader ships inside the app (public/ocr, see scripts/copy-ocr.mjs): no download, works offline.
   const ocr = new URL("/ocr/", window.location.href).href;
   let worker: Awaited<ReturnType<typeof createWorker>>;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    worker = await createWorker("eng", 1, {
-      workerPath: `${ocr}worker.min.js`,
-      corePath: ocr, // a folder: Tesseract picks the fastest engine this phone supports
-      langPath: ocr,
-      workerBlobURL: false,
-      cacheMethod: "none", // already local; don't keep a second copy in the browser
-      logger: (m: { status: string; progress: number }) => progress(m.status === "recognizing text" ? "Reading text…" : "Getting the reader ready…", m.progress),
-    });
+    worker = await Promise.race([
+      createWorker("eng", 1, {
+        workerPath: `${ocr}worker.min.js`,
+        corePath: ocr, // a folder: Tesseract picks the fastest engine this phone supports
+        langPath: ocr,
+        gzip: false, // the model ships unpacked (see scripts/copy-ocr.mjs)
+        workerBlobURL: false,
+        cacheMethod: "none", // already local; don't keep a second copy in the browser
+        logger: (m: { status: string; progress: number }) => progress(m.status === "recognizing text" ? "Reading text…" : "Getting the reader ready…", m.progress),
+      }),
+      // Never leave people looking at a spinner: it starts in seconds, even on slow phones.
+      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("it took too long")), 60_000); }),
+    ]);
   } catch (e) {
     throw new Error(`the text reader didn't start (${errorText(e)}). Close the app and try again`);
+  } finally {
+    clearTimeout(timer);
   }
   try {
     await worker.setParameters(TESSERACT_PARAMS as unknown as Record<string, string>);
