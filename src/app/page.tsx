@@ -1,6 +1,7 @@
 "use client";
 import { useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, useEffect } from "react";
+import { signConsole } from "@/components/signature";
 import { Spinner } from "@/components/ui";
 import BillView from "@/views/bill";
 import DemoView from "@/views/demo";
@@ -12,6 +13,7 @@ import MeView from "@/views/me";
 
 /** The one page of the app. See src/lib/client/routes.ts for why. */
 export default function App() {
+  useEffect(signConsole, []);
   return (
     <Suspense fallback={<Spinner label="Brewing…" />}>
       <Screen />

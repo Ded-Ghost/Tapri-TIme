@@ -2,6 +2,8 @@
 
 One person scans the bill, everyone taps what they had, the app does the maths, and everyone pays their share over UPI.
 
+Designed and built by **Sid**.
+
 - **Android app:** works on its own, with no account and no server. Scan a bill, add the friends you ate with, pick who had what, and settle with UPI QR codes. A one-tap demo gang shows every stage.
 - **Live mode (optional):** run the server on a laptop, and each friend picks on their own phone in real time.
 
@@ -81,3 +83,6 @@ To make a key, run `keytool -genkeypair -keystore release.p12 -storetype PKCS12 
 
 ## Deploy
 Use any host that runs a long-lived Node process (Render, Railway, Fly, a VPS). Run `npm run build`, then `npm start`, and mount a persistent disk at `DATA_DIR`. Vercel won't work, because it can't host Socket.IO.
+
+## Credits
+© 2026 Sid. Chai Maths, its code and its design are Sid's original work. All rights reserved: please ask before reusing them.

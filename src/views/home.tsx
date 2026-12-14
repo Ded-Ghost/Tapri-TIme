@@ -10,6 +10,7 @@ import { api, DEVICE_MODE } from "@/lib/client/api";
 import { to } from "@/lib/client/routes";
 import type { User } from "@/lib/types";
 import { ProfileForm } from "@/components/profile-form";
+import { Signature } from "@/components/signature";
 
 type GroupRow = { id: string; name: string; emoji: string; members: { userId: string; name: string }[]; iOwe: number; owedToMe: number; sessions: { id: string; title: string; status: string }[] };
 
@@ -82,6 +83,7 @@ export default function HomeView() {
             Just looking? <b>Try the demo gang →</b>
           </Link>
         )}
+        <Signature />
       </main>
     );
 
@@ -177,6 +179,7 @@ export default function HomeView() {
           <Link href={to.demo} className="block text-center text-sm text-brew underline">Show the app with demo data</Link>
         )}
       </div>
+      <Signature />
     </main>
   );
 }
