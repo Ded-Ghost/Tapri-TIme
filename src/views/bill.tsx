@@ -827,7 +827,7 @@ function SendSheet({ debtorId, v, onClose }: { debtorId: string; v: View; onClos
   return (
     <Sheet open onClose={onClose} title={`Send ${from.name} their share`}>
       <p className="text-sm text-muted">Goes out from your phone on WhatsApp or SMS. {from.name} doesn't need the app.</p>
-      <p className="mt-3 max-h-72 overflow-y-auto whitespace-pre-wrap rounded-xl border border-line bg-paper p-3 text-sm leading-relaxed">{text}</p>
+      <p className="mt-3 max-h-[50dvh] overflow-y-auto whitespace-pre-wrap rounded-xl border border-line bg-paper p-3 text-sm leading-relaxed">{text}</p>
       <Button size="lg" className="mt-4" onClick={send}><Send className="h-4 w-4" /> Send on WhatsApp, SMS…</Button>
       <CopyButton text={text} label="Copy message" failed="Long-press the message to copy" className="mt-2 w-full" />
       {note && <p role="status" className="mt-2 text-center text-xs text-muted">{note}</p>}
