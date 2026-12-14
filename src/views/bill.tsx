@@ -732,6 +732,14 @@ function Settlement({ v, me, mine, isHost }: { v: View; me: User; mine: P | null
           // The host acts for friends without the app.
           const canSend = meFrom || (isHost && from.kind === "offline");
           const canReceive = to.userId === me.id || (isHost && to.kind === "offline");
+          const actions = [
+            !meFrom && (canReceive || isHost) && t.status === "pending" && <Button key="send" size="sm" variant="outline" onClick={() => setSendTo(from.id)} aria-label={`Send ${from.name} their share`}><Send className="h-3.5 w-3.5" /> Send</Button>,
+            canSend && !canReceive && t.status === "pending" && <Button key="pay" size="sm" variant="outline" onClick={() => setOpen({ id: t.id, mode: "pay" })}>Pay</Button>,
+            canSend && !canReceive && t.status === "sent" && <Button key="undo-sent" size="sm" variant="ghost" onClick={() => act(t.id, "undo")}>Undo</Button>,
+            canReceive && !meFrom && t.status === "pending" && <Button key="collect" size="sm" variant="outline" onClick={() => setOpen({ id: t.id, mode: "collect" })}>Collect</Button>,
+            canReceive && t.status !== "confirmed" && <Button key="got" size="sm" variant="leaf" onClick={() => act(t.id, "confirm")}>Got it</Button>,
+            canReceive && t.status === "confirmed" && <Button key="undo-got" size="sm" variant="ghost" onClick={() => act(t.id, "unconfirm")} title="Tapped Got it by mistake?">Undo</Button>,
+          ].filter(Boolean);
           return (
             <Card key={t.id} className="animate-rise py-3">
               <div className="flex items-center gap-3">
@@ -743,15 +751,10 @@ function Settlement({ v, me, mine, isHost }: { v: View; me: User; mine: P | null
                     {t.status === "confirmed" ? "✓ Received" : t.status === "sent" ? `Marked sent — waiting for ${to.name} to confirm` : "Not paid yet"}
                   </span>
                 </p>
+                {/* One button fits beside the text; more get their own row. */}
+                {actions.length === 1 && actions}
               </div>
-              <div className="mt-2 flex flex-wrap justify-end gap-2 empty:hidden">
-                {!meFrom && (canReceive || isHost) && t.status === "pending" && <Button size="sm" variant="outline" onClick={() => setSendTo(from.id)} aria-label={`Send ${from.name} their share`}><Send className="h-3.5 w-3.5" /> Send</Button>}
-                {canSend && !canReceive && t.status === "pending" && <Button size="sm" variant="outline" onClick={() => setOpen({ id: t.id, mode: "pay" })}>Pay</Button>}
-                {canSend && !canReceive && t.status === "sent" && <Button size="sm" variant="ghost" onClick={() => act(t.id, "undo")}>Undo</Button>}
-                {canReceive && !meFrom && t.status === "pending" && <Button size="sm" variant="outline" onClick={() => setOpen({ id: t.id, mode: "collect" })}>Collect</Button>}
-                {canReceive && t.status !== "confirmed" && <Button size="sm" variant="leaf" onClick={() => act(t.id, "confirm")}>Got it</Button>}
-                {canReceive && t.status === "confirmed" && <Button size="sm" variant="ghost" onClick={() => act(t.id, "unconfirm")} title="Tapped Got it by mistake?">Undo</Button>}
-              </div>
+              {actions.length > 1 && <div className="mt-2 flex flex-wrap justify-end gap-2">{actions}</div>}
             </Card>
           );
         })}
