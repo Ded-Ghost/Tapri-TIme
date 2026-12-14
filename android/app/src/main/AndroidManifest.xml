@@ -35,6 +35,14 @@
         </provider>
     </application>
 
+    <!-- "Scan Receipt" opens the camera app. Since Android 11 an app can only see the
+         camera app if it says so here; without it the WebView falls back to the gallery. -->
+    <queries>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+    </queries>
+
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />

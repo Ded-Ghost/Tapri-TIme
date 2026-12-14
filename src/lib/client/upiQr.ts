@@ -1,5 +1,6 @@
 "use client";
 // Read a UPI QR (the one GPay, PhonePe, Paytm or BHIM shows as "my QR") from a photo or screenshot.
+import { loadImage } from "./image";
 
 export interface UpiQr {
   upiId: string;
@@ -16,18 +17,6 @@ export function parseUpiUri(text: string): UpiQr | null {
   if (!upiId || !/^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/.test(upiId)) return null;
   const name = params.get("pn")?.trim() || null;
   return { upiId, name };
-}
-
-async function loadImage(file: Blob): Promise<HTMLImageElement> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new Image();
-    img.src = url;
-    await img.decode();
-    return img;
-  } finally {
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
 }
 
 /** Finds a QR in the picture and returns the UPI details in it. */

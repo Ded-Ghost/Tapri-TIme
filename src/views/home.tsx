@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { TapriBanner } from "@/components/art";
 import { Button, Card, Chip, ErrorNote, Input, Label, Spinner } from "@/components/ui";
 import { formatINR } from "@/lib/engine/money";
+import { gangSize } from "@/lib/words";
 import { api, DEVICE_MODE } from "@/lib/client/api";
 import { to } from "@/lib/client/routes";
 import type { User } from "@/lib/types";
@@ -98,7 +99,7 @@ export default function HomeView() {
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-bold">{g.name}</p>
                       <p className="truncate text-xs text-muted">
-                        {g.members.length} friend{g.members.length === 1 ? "" : "s"}
+                        {gangSize(g.members.length)}
                         {active ? ` · Active: ${active.title}` : ""}
                       </p>
                     </div>

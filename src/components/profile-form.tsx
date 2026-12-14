@@ -3,6 +3,7 @@ import { QrCode } from "lucide-react";
 import { useRef, useState } from "react";
 import { Button, ErrorNote, Input, Label } from "@/components/ui";
 import { api } from "@/lib/client/api";
+import { errorText } from "@/lib/client/image";
 import { readUpiQr } from "@/lib/client/upiQr";
 import type { User } from "@/lib/types";
 
@@ -26,7 +27,7 @@ export function ProfileForm({ user, onSaved, cta = "Let's go" }: { user: User | 
       if (!name.trim() && r.name) setName(r.name.split(" ")[0]);
       setNote(`Got it: ${r.upiId}. Friends' UPI apps will show your name from your bank.`);
     } catch (e) {
-      setErr((e as Error).message);
+      setErr(errorText(e));
     } finally {
       setReading(false);
     }

@@ -53,7 +53,7 @@ Open **http://localhost:3000/?page=demo** (or, in the Android app, tap **Try the
 2. **Open Chai Maths.** Start with your name, or tap **Try the demo** to look around first. Everything runs on the phone.
 
 What works on the phone alone:
-- **Scanning:** the bill is read on the phone. The first scan downloads the text reader, so it needs internet once.
+- **Scanning:** the bill is read on the phone by a text reader that ships inside the app, so it works offline too.
 - **Friends without the app:** add them to a gang; tap their face on a bill to pick what they had.
 - **Settling:** **Collect** shows your UPI QR, with the amount filled in, for a friend to scan; **Pay** opens GPay, PhonePe or Paytm.
 - **Your UPI ID:** tap **My QR** in the profile and pick a screenshot of your UPI app's "my QR" code to fill it in.

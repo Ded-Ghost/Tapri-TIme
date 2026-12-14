@@ -47,7 +47,7 @@ public class ExternalLinksPlugin extends Plugin {
             getActivity().startActivity(intent);
         } catch (ActivityNotFoundException | URISyntaxException e) {
             String message = "upi".equals(scheme)
-                ? "No UPI app found. Install GPay, PhonePe or Paytm, or scan the QR from another phone."
+                ? "No UPI app found. Install GPay, PhonePe or Paytm."
                 : "No app on this phone can open that link.";
             Toast.makeText(getContext(), message, Toast.LENGTH_LONG).show();
         }

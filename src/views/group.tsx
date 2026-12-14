@@ -8,6 +8,7 @@ import { AvatarStack, ChaiGlass, TapriBanner } from "@/components/art";
 import { Avatar } from "@/components/art";
 import { Button, Card, Chip, ErrorNote, Input, Label, Sheet, Spinner } from "@/components/ui";
 import { formatINR } from "@/lib/engine/money";
+import { friends, gangSize } from "@/lib/words";
 import { api, DEVICE_MODE, useLive } from "@/lib/client/api";
 import { to } from "@/lib/client/routes";
 import { CopyButton } from "@/components/copy-button";
@@ -69,7 +70,7 @@ export default function GroupView({ groupId }: { groupId: string }) {
           <h2 className="line-clamp-2 min-w-0 text-xl font-bold leading-tight">{group.emoji} {group.name}</h2>
           <button onClick={() => setInvite(true)} className="flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-paper px-2 py-1 text-xs font-medium shadow-card">
             <AvatarStack people={group.members.map((m) => ({ id: m.userId, name: m.name }))} size={20} />
-            {group.members.length} friends
+            {gangSize(group.members.length)}
           </button>
         </div>
 
@@ -96,7 +97,7 @@ export default function GroupView({ groupId }: { groupId: string }) {
                 <div className="mt-2 h-2 overflow-hidden rounded-full bg-chai-soft">
                   <div className="h-full rounded-full bg-chai transition-all duration-500" style={{ width: `${active.participants ? (active.done / active.participants) * 100 : 0}%` }} />
                 </div>
-                <p className="mt-1 text-xs text-muted">{active.done} of {active.participants} friends ready</p>
+                <p className="mt-1 text-xs text-muted">{active.done} of {friends(active.participants)} ready</p>
               </div>
               <ChaiGlass className="h-14 w-11" steam />
             </Card>

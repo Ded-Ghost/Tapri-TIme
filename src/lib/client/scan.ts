@@ -4,18 +4,7 @@ import { grayToRgba, prepareForOcr } from "../receipt/preprocess";
 import { TESSERACT_PARAMS } from "../receipt/tesseractParams";
 import type { Receipt } from "../types";
 import { api } from "./api";
-
-async function loadImage(file: Blob): Promise<HTMLImageElement> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new Image();
-    img.src = url;
-    await img.decode();
-    return img;
-  } finally {
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-}
+import { errorText, loadImage } from "./image";
 
 /** Draw the photo (browsers apply EXIF rotation here) at most `maxSide` px on its long edge. */
 function draw(img: HTMLImageElement, maxSide: number) {
@@ -58,9 +47,21 @@ export async function scanReceipt(sessionId: string, file: Blob, useGemini: bool
   canvas.getContext("2d")!.putImageData(new ImageData(grayToRgba(prepared) as Uint8ClampedArray<ArrayBuffer>, prepared.width, prepared.height), 0, 0);
 
   const { createWorker } = await import("tesseract.js");
-  const worker = await createWorker("eng", 1, {
-    logger: (m: { status: string; progress: number }) => progress(m.status === "recognizing text" ? "Reading text…" : "Loading OCR…", m.progress),
-  });
+  // The reader ships inside the app (public/ocr, see scripts/copy-ocr.mjs): no download, works offline.
+  const ocr = new URL("/ocr/", window.location.href).href;
+  let worker: Awaited<ReturnType<typeof createWorker>>;
+  try {
+    worker = await createWorker("eng", 1, {
+      workerPath: `${ocr}worker.min.js`,
+      corePath: ocr, // a folder: Tesseract picks the fastest engine this phone supports
+      langPath: ocr,
+      workerBlobURL: false,
+      cacheMethod: "none", // already local; don't keep a second copy in the browser
+      logger: (m: { status: string; progress: number }) => progress(m.status === "recognizing text" ? "Reading text…" : "Getting the reader ready…", m.progress),
+    });
+  } catch (e) {
+    throw new Error(`the text reader didn't start (${errorText(e)}). Close the app and try again`);
+  }
   try {
     await worker.setParameters(TESSERACT_PARAMS as unknown as Record<string, string>);
     const { data } = await worker.recognize(canvas);

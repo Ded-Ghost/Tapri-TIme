@@ -94,11 +94,13 @@ export function ServerCard() {
   };
 
   return (
-    <Card className="space-y-3">
-      <div className="flex items-center gap-2">
-        <Server className="h-5 w-5 text-chai" />
-        <p className="font-semibold">Live with friends' phones (optional)</p>
-      </div>
+    <details className="group rounded-2xl border border-dashed border-line px-4 py-3 text-sm">
+      <summary className="flex cursor-pointer list-none items-center gap-2 text-muted [&::-webkit-details-marker]:hidden">
+        <Server className="h-4 w-4 shrink-0 text-chai" />
+        <span className="flex-1">For developers: live sync</span>
+        <span aria-hidden className="inline-block transition group-open:rotate-90">›</span>
+      </summary>
+      <div className="mt-3 space-y-3">
       <p className="text-sm text-muted">
         Right now everything is on this phone. To let each friend pick on their own phone in real time, run the Chai Maths server on a laptop
         (<code>npm run dev</code>), join the same Wi-Fi, and enter the address it prints. Bills there are separate from the ones here.
@@ -109,6 +111,7 @@ export function ServerCard() {
       </form>
       <ErrorNote>{err}</ErrorNote>
       {failed && <button className="text-sm text-brew underline" onClick={() => go(failed)}>Open it anyway</button>}
-    </Card>
+      </div>
+    </details>
   );
 }

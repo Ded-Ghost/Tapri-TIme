@@ -8,3 +8,5 @@ next-env.d.ts
 .env.local
 *.apk
 *.aab
+# Copied from node_modules by scripts/copy-ocr.mjs (the English model next to them is committed).
+/public/ocr/*.js

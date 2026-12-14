@@ -11,6 +11,7 @@ import { formatINR, paiseToDecimal, parseRupees } from "@/lib/engine/money";
 import { formatUnits } from "@/lib/engine/quantity";
 import { api, ApiError, DEVICE_MODE, useLive } from "@/lib/client/api";
 import { to } from "@/lib/client/routes";
+import { errorText } from "@/lib/client/image";
 import { SAMPLE_BILLS, scanReceipt } from "@/lib/client/scan";
 import type { InterpretResult } from "@/lib/interpret/types";
 import type { Charge, Claim, Participant, Receipt, ReceiptItem, Session, Transfer, User } from "@/lib/types";
@@ -147,7 +148,7 @@ function DraftEditor({ v }: { v: View }) {
       setNote(res.note);
       setRawText(res.rawText);
     } catch (e) {
-      setErr(`Couldn't read that photo: ${(e as Error).message}. You can type the items in instead.`);
+      setErr(`Couldn't read that photo: ${errorText(e)}. You can type the items in instead.`);
     } finally {
       setScanMsg("");
     }
@@ -183,7 +184,7 @@ function DraftEditor({ v }: { v: View }) {
       {!v.geminiEnabled && (
         <p className="text-center text-xs text-muted">
           {DEVICE_MODE
-            ? "Read right here on your phone. The first scan downloads the text reader, so it needs internet once. Flat, bright photos read best."
+            ? "Read right here on your phone, even offline. Flat, bright photos read best."
             : "Scanning on this device with Tesseract. Add a GEMINI_API_KEY on the server for sharper reading."}
         </p>
       )}
@@ -264,7 +265,13 @@ function DraftEditor({ v }: { v: View }) {
       </div>
 
       <p className={cn("text-center text-xs", saveState === "error" ? "text-[#8a3517]" : "text-muted")}>
-        {saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved. Others see it once you share." : saveState === "error" ? "Couldn't save. Check the connection; your edits are still here." : "\u00a0"}
+        {saveState === "saving"
+          ? "Saving…"
+          : saveState === "saved"
+            ? DEVICE_MODE ? "Saved on this phone." : "Saved. Others see it once you share."
+            : saveState === "error"
+              ? DEVICE_MODE ? "Couldn't save on this phone; your edits are still here." : "Couldn't save. Check the connection; your edits are still here."
+              : "\u00a0"}
       </p>
       <Button size="lg" busy={busy} disabled={!r.items.length || r.items.some((i) => !i.name.trim())} onClick={share}>
         <Share2 className="h-5 w-5" /> {DEVICE_MODE ? "Done: now pick who had what" : `Share with ${v.group.name}`}

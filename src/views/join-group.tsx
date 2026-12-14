@@ -7,6 +7,7 @@ import { api } from "@/lib/client/api";
 import { to } from "@/lib/client/routes";
 import type { User } from "@/lib/types";
 import { ProfileForm } from "@/components/profile-form";
+import { friends } from "@/lib/words";
 
 export default function JoinGroupView({ code }: { code: string }) {
   const router = useRouter();
@@ -41,7 +42,7 @@ export default function JoinGroupView({ code }: { code: string }) {
           <div className="text-center">
             <div className="text-4xl">{group.emoji}</div>
             <h2 className="text-xl font-bold">{group.name}</h2>
-            <p className="text-sm text-muted">{group.members} friends already here</p>
+            <p className="text-sm text-muted">{friends(group.members)} already here</p>
           </div>
         )}
         {group && (me ? <Button size="lg" busy={busy} onClick={join}>Join {group.name}</Button> : <ProfileForm user={null} onSaved={(u) => { setMe(u); void join(); }} cta={`Join ${group.name}`} />)}

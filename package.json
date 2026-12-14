@@ -5,7 +5,8 @@
   "description": "Scan one bill, everyone picks what they had, settle over UPI.",
   "scripts": {
     "dev": "tsx watch --clear-screen=false --ignore ./src --ignore ./.next --ignore ./data server/index.ts",
-    "build": "next build",
+    "build": "node scripts/copy-ocr.mjs && next build",
+    "postinstall": "node scripts/copy-ocr.mjs",
     "start": "cross-env NODE_ENV=production tsx server/index.ts",
     "test": "vitest run",
     "test:watch": "vitest",
