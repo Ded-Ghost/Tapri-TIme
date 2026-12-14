@@ -4,7 +4,7 @@ One person scans the bill, everyone taps what they had, the app does the maths, 
 
 Designed and built by **Sid**.
 
-- **Android app:** works on its own, with no account and no server. Scan a bill, add the friends you ate with, pick who had what, and settle with UPI QR codes. A separate demo, with a sample gang and bills at every stage, is one tap away and easy to leave.
+- **Android app:** works on its own, with no account and no server. Scan a bill, add the friends you ate with, pick who had what, send each friend their share on WhatsApp or SMS, and settle with UPI QR codes. A separate demo, with a sample gang and bills at every stage, is one tap away and easy to leave.
 - **Live mode (optional):** run the server on a laptop, and each friend picks on their own phone in real time.
 
 ## Run it
@@ -55,7 +55,7 @@ Open **http://localhost:3000/?page=demo** (or, in the Android app, tap **Try the
 What works on the phone alone:
 - **Scanning:** the bill is read on the phone by a text reader that ships inside the app, so it works offline too.
 - **Friends without the app:** add them to a gang; tap their face on a bill to pick what they had.
-- **Settling:** **Collect** shows your UPI QR, with the amount filled in, for a friend to scan; **Pay** opens GPay, PhonePe or Paytm.
+- **Settling:** **Send** opens WhatsApp, SMS or any app on the share sheet with a friend's items, exact amount and the UPI ID to pay, so they get their share without the app. **Collect** shows your UPI QR, with the amount filled in, for a friend to scan; **Pay** opens GPay, PhonePe or Paytm.
 - **Your UPI ID:** tap **My QR** in the profile and pick a screenshot of your UPI app's "my QR" code to fill it in.
 - **Live with friends' phones:** **Profile → Live with friends' phones** connects to a Chai Maths server on the same Wi-Fi (`npm run dev` prints the address). **This phone** goes back.
 
