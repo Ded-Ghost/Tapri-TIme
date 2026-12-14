@@ -355,7 +355,7 @@ function Claiming({ v, me, isHost }: { v: View; me: P | null; isHost: boolean })
         <div className="flex flex-wrap items-center justify-center gap-2 py-2">
           {v.participants.map((p) => (
             <button key={p.id} onClick={() => (isHost || p.id === me?.id) && setActingId(p.id)} className={cn("relative flex flex-col items-center transition", p.id === acting?.id ? "scale-110" : "opacity-90")} title={p.name}>
-              <Avatar seed={p.id} name={p.name} size={p.id === acting?.id ? 54 : 40} ring={p.id === acting?.id} />
+              <Avatar seed={p.userId ?? p.id} name={p.name} size={p.id === acting?.id ? 54 : 40} ring={p.id === acting?.id} />
               {p.done && <span className="animate-pop absolute -right-1 top-0 grid h-4 w-4 place-items-center rounded-full bg-leaf text-[10px] text-white">✓</span>}
               <span className="mt-1 max-w-16 truncate text-[11px] text-muted">{p.id === me?.id ? "You" : p.name}</span>
             </button>
@@ -440,7 +440,7 @@ function Claiming({ v, me, isHost }: { v: View; me: P | null; isHost: boolean })
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {st.unitClaims.map((c) => (
-                  <Chip key={c.participantId} className="animate-pop"><Avatar seed={c.participantId} name="" size={16} />{byId.get(c.participantId)?.name} {formatUnits(c.value)}</Chip>
+                  <Chip key={c.participantId} className="animate-pop"><Avatar seed={byId.get(c.participantId)?.userId ?? c.participantId} name="" size={16} />{byId.get(c.participantId)?.name} {formatUnits(c.value)}</Chip>
                 ))}
                 {st.shareClaims.length > 0 && (
                   <Chip tone="chai" className="animate-pop">
@@ -542,7 +542,7 @@ function ItemSheet({ v, itemId, onClose, isHost, setClaim }: { v: View; itemId: 
           const editable = isHost || p.userId !== null;
           return (
             <div key={p.id} className="flex items-center gap-2 rounded-xl border border-line bg-paper p-2">
-              <Avatar seed={p.id} name={p.name} size={28} />
+              <Avatar seed={p.userId ?? p.id} name={p.name} size={28} />
               <span className="flex-1 truncate text-sm">{p.name}</span>
               {editable && isHost ? (
                 <>
@@ -577,7 +577,7 @@ function PayersSheet({ v, open, onClose }: { v: View; open: boolean; onClose: ()
         {v.participants.map((p) => (
           <div key={p.id} className="flex items-center gap-2">
             <button className="flex flex-1 items-center gap-2 text-left text-sm" onClick={() => setAmounts({ [p.id]: total })}>
-              <Avatar seed={p.id} name={p.name} size={28} /> {p.name} <span className="text-xs text-chai">(paid all)</span>
+              <Avatar seed={p.userId ?? p.id} name={p.name} size={28} /> {p.name} <span className="text-xs text-chai">(paid all)</span>
             </button>
             <span className="w-28"><MoneyInput value={amounts[p.id] ?? 0} onChange={(x) => setAmounts({ ...amounts, [p.id]: x })} /></span>
           </div>
@@ -731,7 +731,7 @@ function Settlement({ v, me, mine, isHost }: { v: View; me: User; mine: P | null
           const canReceive = to.userId === me.id || (isHost && to.kind === "offline");
           return (
             <Card key={t.id} className="animate-rise flex items-center gap-3 py-3">
-              <Avatar seed={from.id} name={from.name} size={32} />
+              <Avatar seed={from.userId ?? from.id} name={from.name} size={32} />
               <p className="min-w-0 flex-1 text-sm">
                 <b>{meFrom ? "You" : from.name}</b> owe{meFrom ? "" : "s"} <b>{to.userId === me.id ? "you" : to.name}</b> — {formatINR(t.amount)}
                 <br />
